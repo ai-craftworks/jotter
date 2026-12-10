@@ -364,7 +364,7 @@
     markdown: 'Empty text block. Press Enter to start writing.',
     richtext: 'Empty rich text block. Press Enter to write or paste an image.',
     code: 'Empty code block. Press Enter to type or paste code.',
-    mermaid: 'Empty diagram. Press Enter to write Mermaid text.',
+    mermaid: 'Empty diagram. Double-click or press Enter to write Mermaid source.',
     image: 'No image yet. Press Enter to add one, or drop a file here.',
     video: 'No video yet. Press Enter to add a file or a YouTube link.',
     audio: 'No audio yet. Press Enter to add a file or link.',
@@ -562,7 +562,7 @@
       const box = target.classList && target.classList.contains('mmd') ? target : $('.mmd', target) || target;
       const token = (mmdSeq.get(b.id) || 0) + 1;
       mmdSeq.set(b.id, token);
-      if (isEmpty(b)) { box.innerHTML = '<div class="mmd-status">Write Mermaid source and render a preview.</div>'; return Promise.resolve(); }
+      if (isEmpty(b)) { box.innerHTML = '<div class="mmd-status">Empty diagram. Double-click or press Enter to write Mermaid source.</div>'; return Promise.resolve(); }
       const go = async () => {
         if (mmdSeq.get(b.id) !== token) return;
         box.innerHTML = '<div class="mmd-status">Rendering diagram…</div>';
@@ -739,6 +739,12 @@
           tool('copy', 'Duplicate', duplicateBlock), tool('trash', 'Delete block', deleteBlock)));
       const view = $('.view', el);
       view.addEventListener('dblclick', (e) => { if (!e.target.closest('video,audio,a,input,iframe')) enterEdit(b.id); });
+      if (b.type === 'mermaid') view.addEventListener('click', (e) => {
+        if (!e.shiftKey) return;
+        e.preventDefault();
+        b.svg = '';
+        paintMermaid(view, b);
+      });
       view.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.classList.add('broken'); }, true);
       renderView(el, b);
       return el;
@@ -1079,34 +1085,32 @@
         });
         return { node: h('div', { class: 'ed-stack' }, tools, ed), focus: () => rtFocus(ed) };
       },
-      mermaid(b, el) {
-        const preview = h('div', { class: 'mmd-preview' });
-        const state = h('div', { class: 'mmd-note', role: 'status' }, 'Preview updates when you render.');
-        const renderNow = async () => {
+      mermaid(b) {
+        const state = h('span', { class: 'mmd-note', role: 'status' }, 'Shift+Enter or Run renders the diagram.');
+        const renderNow = () => {
           b.source = ta.value;
+          b.svg = '';
           dirty(); stats();
-          state.textContent = 'Rendering…';
-          await paintMermaid(preview, b);
-          const err = $('.mmd-error', preview);
-          state.textContent = err ? 'Fix the diagram source, then render again.' : (isEmpty(b) ? 'Write Mermaid source and render a preview.' : 'Preview updated.');
+          exitEdit();
         };
         const ta = h('textarea', { class: 'ta', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Mermaid source', placeholder: 'graph TD\n  A[Start] --> B[Finish]' });
         ta.value = b.source || '';
-        ta.addEventListener('input', () => { b.source = ta.value; fit(ta); dirty(); stats(); state.textContent = 'Source changed. Render to update the preview.'; });
+        ta.addEventListener('input', () => {
+          b.source = ta.value;
+          b.svg = '';
+          fit(ta); dirty(); stats();
+          state.textContent = 'Source changed. Shift+Enter or Run renders it.';
+        });
         ta.addEventListener('keydown', (e) => {
           if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); indentSel(ta, e.shiftKey); }
           if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'enter') { e.preventDefault(); renderNow(); }
         });
-        const renderBtn = h('button', { class: 'btn primary', type: 'button', html: icon('play', 14) + ' Render preview', onclick: renderNow });
-        requestAnimationFrame(() => { fit(ta); renderNow(); });
+        const runBtn = h('button', { class: 'btn primary', type: 'button', html: icon('play', 14) + ' Run', onclick: renderNow });
+        requestAnimationFrame(() => fit(ta));
         return {
           node: h('div', { class: 'mmd-editor' },
-            h('div', { class: 'mmd-pane' },
-              h('div', { class: 'mmd-pane-head' }, h('span', {}, 'Source'), h('span', { class: 'mmd-note' }, 'Ctrl+Enter to render')),
-              ta),
-            h('div', { class: 'mmd-pane' },
-              h('div', { class: 'mmd-pane-head' }, h('span', {}, 'Preview'), renderBtn),
-              preview, state)),
+            h('div', { class: 'mmd-bar' }, state, runBtn),
+            ta),
           focus: (o) => focusEnd(ta, o),
         };
       },
@@ -1247,8 +1251,7 @@
         b.svg = '';
         const el = cellEl(b.id);
         if (!el) return;
-        const preview = $('.mmd-preview', el);
-        if (preview) paintMermaid(preview, b); else renderView(el, b);
+        renderView(el, b);
       });
       dirty();
     }
