@@ -75,6 +75,7 @@
     eraser: '<path d="M20 20H7L3 16a2 2 0 0 1 0-3L13 3a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L10 22"/><path d="M18 13l-5-5"/>',
     flow: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 6h6a3 3 0 0 1 3 3v6"/><path d="M15 13l3 3 3-3"/>',
     rich: '<path d="M4 6V4h16v2M12 4v16M9 20h6"/><path d="M4 13h5M15 13h5"/>',
+    play: '<path d="M8 5.5v13l10-6.5z"/>',
     minus: '<path d="M5 12h14"/>',
     folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
     file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
@@ -347,7 +348,7 @@
     markdown: { label: 'Markdown', icon: 'type', desc: 'Rich text written in Markdown', edit: true },
     richtext: { label: 'Rich text', icon: 'rich', desc: 'Basic rich text with pasted images', edit: true },
     code: { label: 'Code', icon: 'code', desc: 'Highlighted code, never executed', edit: true },
-    mermaid: { label: 'Mermaid diagram', icon: 'flow', desc: 'A diagram drawn from Mermaid text', edit: true, keepView: true },
+    mermaid: { label: 'Mermaid diagram', icon: 'flow', desc: 'A diagram drawn from Mermaid text', edit: true },
     image: { label: 'Image', icon: 'image', desc: 'Upload, paste or link a picture', edit: true, keepView: true },
     video: { label: 'Video', icon: 'video', desc: 'A video file, or a YouTube / Vimeo link', edit: true, keepView: true },
     audio: { label: 'Audio', icon: 'audio', desc: 'An audio file or link', edit: true, keepView: true },
@@ -556,12 +557,12 @@
 
     /* ---- mermaid rendering ---- */
     const mmdSeq = new Map();
-    function paintMermaid(view, b) {
-      if (!view || !b || isEmpty(b)) return Promise.resolve();
-      const box = $('.mmd', view);
-      if (!box) return Promise.resolve();
+    function paintMermaid(target, b) {
+      if (!target || !b) return Promise.resolve();
+      const box = target.classList && target.classList.contains('mmd') ? target : $('.mmd', target) || target;
       const token = (mmdSeq.get(b.id) || 0) + 1;
       mmdSeq.set(b.id, token);
+      if (isEmpty(b)) { box.innerHTML = '<div class="mmd-status">Write Mermaid source and render a preview.</div>'; return Promise.resolve(); }
       const go = async () => {
         if (mmdSeq.get(b.id) !== token) return;
         box.innerHTML = '<div class="mmd-status">Rendering diagram…</div>';
@@ -806,12 +807,15 @@
     function convertType(type) {
       const old = cur();
       if (!old || old.type === type) return;
+      const scrollY = window.scrollY;
       exitEdit(); checkpoint();
       const b = newBlock(type, { id: old.id });
       if ('source' in old && 'source' in b) b.source = old.source;
       nb.blocks[idx()] = b;
       dirty(); renderAll();
-      const el = cellEl(S.sel); if (el) el.focus({ preventScroll: true });
+      const el = cellEl(S.sel);
+      if (el) el.focus({ preventScroll: true });
+      window.scrollTo({ top: scrollY });
     }
     function setHeading(n) {
       const b = cur();
@@ -1076,15 +1080,35 @@
         return { node: h('div', { class: 'ed-stack' }, tools, ed), focus: () => rtFocus(ed) };
       },
       mermaid(b, el) {
-        const refresh = debounce(() => renderView(el, b), 400);
+        const preview = h('div', { class: 'mmd-preview' });
+        const state = h('div', { class: 'mmd-note', role: 'status' }, 'Preview updates when you render.');
+        const renderNow = async () => {
+          b.source = ta.value;
+          dirty(); stats();
+          state.textContent = 'Rendering…';
+          await paintMermaid(preview, b);
+          const err = $('.mmd-error', preview);
+          state.textContent = err ? 'Fix the diagram source, then render again.' : (isEmpty(b) ? 'Write Mermaid source and render a preview.' : 'Preview updated.');
+        };
         const ta = h('textarea', { class: 'ta', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Mermaid source', placeholder: 'graph TD\n  A[Start] --> B[Finish]' });
         ta.value = b.source || '';
-        ta.addEventListener('input', () => { b.source = ta.value; fit(ta); dirty(); stats(); refresh(); });
+        ta.addEventListener('input', () => { b.source = ta.value; fit(ta); dirty(); stats(); state.textContent = 'Source changed. Render to update the preview.'; });
         ta.addEventListener('keydown', (e) => {
           if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); indentSel(ta, e.shiftKey); }
+          if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'enter') { e.preventDefault(); renderNow(); }
         });
-        requestAnimationFrame(() => fit(ta));
-        return { node: h('div', { class: 'ed-stack' }, ta, h('div', { class: 'ed-note' }, 'Rendered with Mermaid. Diagrams are never run as code.')), focus: (o) => focusEnd(ta, o) };
+        const renderBtn = h('button', { class: 'btn primary', type: 'button', html: icon('play', 14) + ' Render preview', onclick: renderNow });
+        requestAnimationFrame(() => { fit(ta); renderNow(); });
+        return {
+          node: h('div', { class: 'mmd-editor' },
+            h('div', { class: 'mmd-pane' },
+              h('div', { class: 'mmd-pane-head' }, h('span', {}, 'Source'), h('span', { class: 'mmd-note' }, 'Ctrl+Enter to render')),
+              ta),
+            h('div', { class: 'mmd-pane' },
+              h('div', { class: 'mmd-pane-head' }, h('span', {}, 'Preview'), renderBtn),
+              preview, state)),
+          focus: (o) => focusEnd(ta, o),
+        };
       },
       code(b) {
         const lang = h('select', { class: 'sel', title: 'Language', 'aria-label': 'Language', onchange: () => { b.lang = lang.value; paint(); dirty(); } },
@@ -1222,7 +1246,9 @@
       blocks.forEach((b) => {
         b.svg = '';
         const el = cellEl(b.id);
-        if (el) renderView(el, b);
+        if (!el) return;
+        const preview = $('.mmd-preview', el);
+        if (preview) paintMermaid(preview, b); else renderView(el, b);
       });
       dirty();
     }
