@@ -677,7 +677,7 @@
     }
     if (!nb.blocks.length) nb.blocks.push(newBlock('markdown'));
 
-    const S = { sel: nb.blocks[0].id, editing: null, dirty: false, ver: 0, saving: false, savedAt: Date.now(), history: [], future: [], clip: null, lastD: 0 };
+    const S = { sel: null, editing: null, dirty: false, ver: 0, saving: false, savedAt: Date.now(), history: [], future: [], clip: null, lastD: 0 };
     const prefs = { outline: lsGet('jot.outline') === '1', width: lsGet('jot.width') || 'normal' };
     const doc = h('div', { class: 'doc-col', id: 'doc' });
     const page = h('main', { class: 'page', id: 'page', 'data-width': prefs.width }, doc);
@@ -833,7 +833,7 @@
       exitEdit();
       nb.blocks = JSON.parse(json);
       if (!nb.blocks.length) nb.blocks.push(newBlock('markdown'));
-      if (idx() < 0) S.sel = nb.blocks[0].id;
+      if (S.sel && idx() < 0) S.sel = nb.blocks[0].id;
       dirty(); renderAll();
     }
     function undo() {
@@ -922,7 +922,8 @@
     function selectUI(scroll) {
       $$('.cell.selected', doc).forEach((c) => c.classList.remove('selected'));
       const el = cellEl(S.sel);
-      if (!el) return;
+      if (!el) { typeSel.disabled = true; return; }
+      typeSel.disabled = false;
       el.classList.add('selected');
       const b = cur();
       if (b) typeSel.value = b.type;
@@ -930,8 +931,9 @@
     }
     function select(id, scroll) { if (idx(id) >= 0) { S.sel = id; selectUI(scroll); } }
     function selectRel(d) {
-      const i = Math.max(0, Math.min(nb.blocks.length - 1, idx() + d));
-      select(nb.blocks[i].id, true);
+      const i = idx();
+      const next = i < 0 ? (d > 0 ? 0 : nb.blocks.length - 1) : Math.max(0, Math.min(nb.blocks.length - 1, i + d));
+      select(nb.blocks[next].id, true);
       const el = cellEl(S.sel); if (el) el.focus({ preventScroll: true });
     }
     function selectNext(create) {
@@ -1009,10 +1011,14 @@
       if (edit && TYPES[type].edit) enterEdit(b.id); else if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); }
       return b;
     }
-    const insertBlock = (type, where = 'below', extra, edit) => insertAt(where === 'above' ? idx() : idx() + 1, type, extra, edit);
-    function deleteBlock() {
-      exitEdit(); checkpoint();
+    const insertBlock = (type, where = 'below', extra, edit) => {
       const i = idx();
+      return insertAt(i < 0 ? nb.blocks.length : (where === 'above' ? i : i + 1), type, extra, edit);
+    };
+    function deleteBlock() {
+      const i = idx();
+      if (i < 0) return;
+      exitEdit(); checkpoint();
       nb.blocks.splice(i, 1);
       if (!nb.blocks.length) nb.blocks.push(newBlock('markdown'));
       S.sel = nb.blocks[Math.min(i, nb.blocks.length - 1)].id;
@@ -1021,25 +1027,32 @@
     }
     function moveBlock(d) {
       const i = idx(), j = i + d;
-      if (j < 0 || j >= nb.blocks.length) return;
+      if (i < 0 || j < 0 || j >= nb.blocks.length) return;
       const keep = S.editing; exitEdit(); checkpoint();
       [nb.blocks[i], nb.blocks[j]] = [nb.blocks[j], nb.blocks[i]];
       dirty(); renderAll();
       const el = cellEl(S.sel); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); }
       if (keep) enterEdit(S.sel);
     }
-    function copyBlock() { S.clip = clone(cur()); toast('Block copied'); }
-    function cutBlock() { copyBlock(); deleteBlock(); }
+    function copyBlock() {
+      const b = cur();
+      if (!b) return false;
+      S.clip = clone(b); toast('Block copied');
+      return true;
+    }
+    function cutBlock() { if (copyBlock()) deleteBlock(); }
     function pasteBlock(above) {
       if (!S.clip) return toast('Nothing to paste. Copy a block first.');
       const c = clone(S.clip); c.id = uid();
       exitEdit(); checkpoint();
-      nb.blocks.splice(above ? idx() : idx() + 1, 0, c);
+      nb.blocks.splice(idx() < 0 ? nb.blocks.length : (above ? idx() : idx() + 1), 0, c);
       S.sel = c.id; dirty(); renderAll();
     }
     function duplicateBlock() {
+      const b = cur();
+      if (!b) return;
       exitEdit(); checkpoint();
-      const c = clone(cur()); c.id = uid();
+      const c = clone(b); c.id = uid();
       nb.blocks.splice(idx() + 1, 0, c);
       S.sel = c.id; dirty(); renderAll();
     }
@@ -1067,6 +1080,7 @@
     }
     function splitBlock() {
       const b = cur();
+      if (!b) return;
       const ta = S.editing && $('.editor textarea', cellEl(b.id));
       if (!ta || !('source' in b)) return toast('Put the cursor inside a text or code block to split it.');
       const pos = ta.selectionStart;
@@ -1080,6 +1094,7 @@
     }
     function mergeBelow() {
       const i = idx(), b = nb.blocks[i], n = nb.blocks[i + 1];
+      if (!b) return;
       if (!n || n.type !== b.type || !('source' in b)) return toast('Merging works between two neighbouring text or code blocks of the same type.');
       exitEdit(); checkpoint();
       b.source = (b.source || '') + (b.type === 'code' ? '\n' : '\n\n') + (n.source || '');
