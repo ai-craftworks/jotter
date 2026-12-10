@@ -12,6 +12,7 @@
   --doc-font: var(--sans);
   --tk-com: #7a828a; --tk-str: #0f5f6a; --tk-num: #9a4f1a; --tk-kw: #c2454b; --tk-fn: #6a52c9; --tk-key: #2f7a57;
   --note: #2f6fdb; --tip: #2f8a5a; --warning: #b07a16; --danger: #d45a57;
+  --on-brand: #ffffff; --on-danger: #ffffff;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -24,10 +25,11 @@
     --shadow: 0 1px 2px rgba(0,0,0,.2), 0 10px 28px rgba(0,0,0,.28);
     --tk-com: #8b949e; --tk-str: #8fd7d2; --tk-num: #f2bf84; --tk-kw: #ff8f8a; --tk-fn: #cbb3ff; --tk-key: #8ad8a5;
     --note: #7eb0ff; --tip: #7bd69a; --warning: #f0c86a; --danger: #ff8d89;
+    --on-brand: #102322; --on-danger: #241313;
     color-scheme: dark;
   }
 }
-:root[data-theme="dark"] {
+:root[data-mode="dark"], :root[data-theme="dark"] {
   --bg: #14181c; --paper: #1b2127; --fg: #e7eaed; --muted: #9aa6b1;
   --line: #36414b; --line-soft: #2a333b; --hover: #232b33;
   --brand: #5cc9c2; --brand-soft: #183338; --brand-ink: #8de0da;
@@ -36,6 +38,7 @@
   --shadow: 0 1px 2px rgba(0,0,0,.2), 0 10px 28px rgba(0,0,0,.28);
   --tk-com: #8b949e; --tk-str: #8fd7d2; --tk-num: #f2bf84; --tk-kw: #ff8f8a; --tk-fn: #cbb3ff; --tk-key: #8ad8a5;
   --note: #7eb0ff; --tip: #7bd69a; --warning: #f0c86a; --danger: #ff8d89;
+  --on-brand: #102322; --on-danger: #241313;
   color-scheme: dark;
 }
 :root[data-font="serif"] { --doc-font: var(--serif); }
@@ -144,6 +147,27 @@ body.export { margin: 0; background: var(--paper); color: var(--fg); font-family
 .blk { margin: 0 0 1.1em; }
 .blk h1:first-child { margin-top: 0; }
 @media print {
+  /* Paper is white: force light ink even when a dark theme is on screen or the
+     exported page is opened on a dark-mode system. */
+  :root {
+    --bg: #ffffff !important; --paper: #ffffff !important; --fg: #1a2026 !important;
+    --muted: #5b6670 !important; --line: #d9dee3 !important; --line-soft: #e9edf0 !important;
+    --hover: #f4f6f8 !important; --code-bg: #f7f7f8 !important;
+    --brand: #1f7a78 !important; --brand-soft: #eaf4f3 !important; --brand-ink: #155e5d !important;
+    --accent-soft: #fbefe8 !important; --danger-bg: #fdeceb !important;
+    --note: #2f6fdb !important; --tip: #2f8a5a !important; --warning: #8f6410 !important; --danger: #b8443f !important;
+    --shadow: none !important;
+    color-scheme: light;
+  }
+  .mmd svg { color: #1a2026 !important; }
+  .mmd svg .node rect, .mmd svg .node polygon, .mmd svg .node circle, .mmd svg .node path,
+  .mmd svg .cluster rect, .mmd svg .note rect { fill: #f3f6f7 !important; stroke: #4a5560 !important; }
+  .mmd svg .nodeLabel, .mmd svg .label, .mmd svg .cluster-label, .mmd svg text, .mmd svg tspan {
+    fill: #1a2026 !important; color: #1a2026 !important;
+  }
+  .mmd svg .edgePath path, .mmd svg .flowchart-link, .mmd svg .messageLine0, .mmd svg .messageLine1 { stroke: #4a5560 !important; }
+  .mmd svg marker path, .mmd svg .marker { fill: #4a5560 !important; stroke: #4a5560 !important; }
+  .mmd svg .edgeLabel, .mmd svg .edgeLabel rect, .mmd svg .labelBkg { fill: #ffffff !important; background: #ffffff !important; color: #1a2026 !important; }
   body.export { background: #fff; }
   .doc { padding: 0; max-width: none; }
 }

@@ -24,9 +24,13 @@ Mermaid diagrams are rendered locally by the bundled `public/mermaid.min.js` (Me
 
 Uploaded or pasted media is stored in `<notebook>_assets/` next to the notebook and follows it on rename, duplicate and delete.
 
+## Appearance
+
+Open **Appearance** from the palette icon in the top bar, the View menu, or Ctrl+, to pick from 20 light and 20 dark themes and choose the document font. The choice is saved in the browser and applies to every folder and notebook; the sun/moon button switches between your last light and dark themes.
+
 ## Keys
 
-Esc = command mode, Enter = edit. A/B insert above/below, DD delete, C/X/V copy/cut/paste, Z undo, M/Y Markdown/code, 1-6 heading level, Shift+Enter next block, Alt+Up/Down move, Ctrl+S save, Ctrl+K command palette, H all shortcuts.
+Esc = command mode, Enter = edit. A/B insert above/below, DD delete, C/X/V copy/cut/paste, Z undo, M/Y Markdown/code, 1-6 heading level, Shift+Enter next block, Alt+Up/Down move, Ctrl+S save, Ctrl+K command palette, Ctrl+, appearance settings, H all shortcuts.
 
 ## Files and export
 

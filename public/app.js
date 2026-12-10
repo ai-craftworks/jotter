@@ -82,6 +82,8 @@
     notebook: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
     search: '<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>',
     moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    palette: '<path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.2 0-1.1.9-2 2-2h2.5A3.5 3.5 0 0 0 21 12a10 10 0 0 0-9-10z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="16.5" cy="10.5" r="1" fill="currentColor"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
     undo: '<path d="M3 7v6h6"/><path d="M3 13a9 9 0 1 0 3-7.7L3 8"/>',
@@ -194,23 +196,138 @@
     openMenu = { el, anchor, outside, esc };
   }
 
-  /* ---- theme ---- */
-  function applyPrefs() {
-    const t = lsGet('jot.theme'); if (t) document.documentElement.dataset.theme = t;
-    const f = lsGet('jot.font'); if (f) document.documentElement.dataset.font = f;
+  /* ---- theme + appearance ---- */
+  const themes = () => window.JotThemes;
+  function setDocFont(f) {
+    document.documentElement.dataset.font = f;
+    lsSet('jot.font', f);
   }
-  const isDark = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches));
-  function toggleTheme() {
-    const t = isDark() ? 'light' : 'dark';
-    document.documentElement.dataset.theme = t;
-    lsSet('jot.theme', t);
+  function applyPrefs() {
+    const f = lsGet('jot.font'); if (f) document.documentElement.dataset.font = f;
+    const jt = themes();
+    if (jt) jt.apply(jt.currentId(), { save: false });
+  }
+  const isDark = () => (document.documentElement.dataset.mode
+    ? document.documentElement.dataset.mode === 'dark'
+    : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches));
+  function syncThemeToggles() {
+    const dark = isDark();
+    const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
+    $$('.theme-toggle').forEach((b) => {
+      b.innerHTML = icon(dark ? 'sun' : 'moon');
+      b.title = label;
+      b.setAttribute('aria-label', label);
+    });
+  }
+  function applyTheme(id, save = true) {
+    const jt = themes();
+    if (jt) jt.apply(id, { save });
+    else {
+      document.documentElement.dataset.theme = id;
+      document.documentElement.dataset.mode = id === 'dark' ? 'dark' : 'light';
+    }
+    syncThemeToggles();
     try { document.dispatchEvent(new CustomEvent('jot:theme')); } catch (e) { /* ignore */ }
   }
-  const themeBtn = () => h('button', { class: 'tbtn', title: 'Toggle dark mode', 'aria-label': 'Toggle dark mode', onclick: toggleTheme, html: icon('moon') });
+  function toggleTheme() {
+    const jt = themes();
+    applyTheme(jt ? jt.toggleTarget() : (isDark() ? 'light' : 'dark'));
+  }
+  const themeBtn = () => {
+    const dark = isDark();
+    const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
+    return h('button', { class: 'tbtn theme-toggle', title: label, 'aria-label': label, onclick: toggleTheme, html: icon(dark ? 'sun' : 'moon') });
+  };
+  const settingsBtn = () => h('button', { class: 'tbtn', title: 'Appearance settings', 'aria-label': 'Appearance settings', onclick: openSettings, html: icon('palette') });
+
+  function openSettings() {
+    const jt = themes();
+    const all = jt ? jt.list : [];
+    let activeId = jt ? jt.currentId() : lsGet('jot.theme');
+    const cards = h('div', { class: 'settings' });
+    const systemNote = h('p', { class: 'theme-system' }, 'Following your system appearance. Choosing a theme overrides it.');
+    const markActive = () => {
+      $$('.theme-card', cards).forEach((c) => c.classList.toggle('on', c.dataset.themeId === activeId));
+      systemNote.hidden = !(jt && jt.followingSystem());
+    };
+    const group = (mode, label) => h('section', { class: 'theme-group', 'aria-label': label + ' themes' },
+      h('h4', {}, label),
+      h('div', { class: 'theme-grid' }, all.filter((t) => t.mode === mode).map((t) => h('button', {
+        class: 'theme-card' + (t.id === activeId ? ' on' : ''), type: 'button', title: t.name, 'data-theme-id': t.id,
+        onclick: () => { activeId = t.id; applyTheme(t.id); markActive(); },
+      },
+      h('span', { class: 'theme-swatch', style: 'background:' + t.colors.bg },
+        h('span', { class: 'sw-paper', style: 'background:' + t.colors.paper + ';border-color:' + t.colors.line },
+          h('span', { class: 'sw-line', style: 'background:' + t.colors.fg }),
+          h('span', { class: 'sw-line short', style: 'background:' + t.colors.muted }),
+          h('span', { class: 'sw-dots' },
+            h('i', { style: 'background:' + t.colors.brand }),
+            h('i', { style: 'background:' + t.colors.accent })))),
+      h('span', { class: 'theme-name' }, t.name)))));
+
+    const font = h('div', { class: 'seg', role: 'group', 'aria-label': 'Document font' },
+      [['sans', 'Sans-serif'], ['serif', 'Serif']].map(([id, label]) => h('button', {
+        class: 'seg-btn' + ((lsGet('jot.font') || 'sans') === id ? ' on' : ''), type: 'button',
+        onclick: (e) => { setDocFont(id); $$('.seg-btn', e.currentTarget.parentElement).forEach((b) => b.classList.toggle('on', b === e.currentTarget)); },
+      }, label)));
+
+    cards.append(
+      h('div', { class: 'settings-head' }, h('span', {}, 'Theme'),
+        jt ? h('button', { class: 'linkbtn', type: 'button', onclick: () => { jt.useSystem(); activeId = jt.currentId(); markActive(); } }, 'Follow system') : null),
+      group('light', 'Light'),
+      group('dark', 'Dark'),
+      systemNote,
+      h('div', { class: 'settings-sep' }),
+      h('div', { class: 'settings-row' }, h('span', { class: 'settings-label' }, 'Document font'), font));
+    markActive();
+    modal({ title: 'Appearance', body: cards, actions: [{ label: 'Done', value: true, primary: true }], wide: true });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === ',' && !$('.overlay')) {
+      e.preventDefault();
+      openSettings();
+    }
+  });
 
   /* ---- mermaid ---- */
   let mmdLoading = null;
-  const mmdConfig = () => ({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: isDark() ? 'dark' : 'default' });
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const mmdConfig = () => ({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    suppressErrorRendering: true,
+    theme: 'base',
+    themeVariables: {
+      darkMode: isDark(),
+      background: cssVar('--paper'),
+      fontFamily: cssVar('--sans'),
+      fontSize: '15px',
+      textColor: cssVar('--fg'),
+      primaryColor: cssVar('--brand-soft'),
+      primaryTextColor: cssVar('--fg'),
+      primaryBorderColor: cssVar('--brand'),
+      secondaryColor: cssVar('--accent-soft'),
+      secondaryTextColor: cssVar('--fg'),
+      secondaryBorderColor: cssVar('--accent'),
+      tertiaryColor: cssVar('--code-bg'),
+      tertiaryTextColor: cssVar('--fg'),
+      tertiaryBorderColor: cssVar('--line'),
+      mainBkg: cssVar('--brand-soft'),
+      nodeBorder: cssVar('--brand'),
+      nodeTextColor: cssVar('--fg'),
+      clusterBkg: cssVar('--code-bg'),
+      clusterBorder: cssVar('--line'),
+      lineColor: cssVar('--muted'),
+      titleColor: cssVar('--fg'),
+      edgeLabelBackground: cssVar('--paper'),
+      noteBkgColor: cssVar('--accent-soft'),
+      noteTextColor: cssVar('--fg'),
+      noteBorderColor: cssVar('--accent'),
+      errorBkgColor: cssVar('--danger-bg'),
+      errorTextColor: cssVar('--danger'),
+    },
+  });
   function loadMermaid() {
     if (window.mermaid) return Promise.resolve(window.mermaid);
     if (mmdLoading) return mmdLoading;
@@ -326,7 +443,7 @@
     const search = h('input', { class: 'input', type: 'search', placeholder: 'Filter files', 'aria-label': 'Filter files', oninput: () => { query = search.value; draw(); } });
 
     root.replaceChildren(
-      h('div', { class: 'chrome' }, h('div', { class: 'topbar' }, h('a', { class: 'brand', href: '/tree/' }, logo(), 'Jotter'), h('span', { class: 'spacer' }), themeBtn())),
+      h('div', { class: 'chrome' }, h('div', { class: 'topbar' }, h('a', { class: 'brand', href: '/tree/' }, logo(), 'Jotter'), h('span', { class: 'spacer' }), settingsBtn(), themeBtn())),
       h('main', { class: 'dash', id: 'dash' },
         crumbs,
         h('div', { class: 'dash-bar' }, newBtn,
@@ -572,7 +689,7 @@
           if (mmdSeq.get(b.id) !== token) return;
           const clean = R.sanitizeSvg(svg);
           box.innerHTML = clean;
-          if (b.svg !== clean) { b.svg = clean; dirty(); }
+          if (b.svg !== clean) b.svg = clean;
         } catch (e) {
           if (mmdSeq.get(b.id) !== token) return;
           const msg = (e && (e.str || e.message)) || 'Could not render this diagram.';
@@ -1242,7 +1359,7 @@
       outlineEl.hidden = !prefs.outline; refreshOutline();
     }
     function setWidth(w) { prefs.width = w; lsSet('jot.width', w); page.dataset.width = w; }
-    function setFont(f) { document.documentElement.dataset.font = f; lsSet('jot.font', f); }
+    function setFont(f) { setDocFont(f); }
     function onTheme() {
       const blocks = nb.blocks.filter((b) => b.type === 'mermaid');
       if (!blocks.length) return;
@@ -1253,7 +1370,6 @@
         if (!el) return;
         renderView(el, b);
       });
-      dirty();
     }
     document.addEventListener('jot:theme', onTheme);
 
@@ -1267,14 +1383,14 @@
     async function exportAs(fmt) {
       exitEdit();
       await flushMermaid();
-      await save();
+      await save(true);
       if (fmt === 'html') { location.href = '/api/export?format=html&path=' + encodeURIComponent(path); return; }
       try { const r = await api('/api/export?format=md&path=' + encodeURIComponent(path)); toast('Saved ' + basename(r.path) + ' next to this notebook'); } catch (e) { toast(e.message, 'error'); }
     }
     async function printDoc() {
       exitEdit();
       await flushMermaid();
-      try { await save(); } catch (e) { /* print what is on screen anyway */ }
+      try { await save(true); } catch (e) { /* print what is on screen anyway */ }
       setTimeout(() => window.print(), 60);
     }
 
@@ -1309,14 +1425,15 @@
     [['narrow', 'Narrow'], ['normal', 'Standard'], ['wide', 'Wide'], ['full', 'Full width']].forEach(([w, l]) => cmd('width-' + w, 'Page width: ' + l, () => setWidth(w), { menuLabel: l }));
     cmd('font-sans', 'Document font: Sans-serif', () => setFont('sans'), { menuLabel: 'Sans-serif' });
     cmd('font-serif', 'Document font: Serif', () => setFont('serif'), { menuLabel: 'Serif' });
-    cmd('theme', 'Toggle dark mode', toggleTheme, { icon: 'moon' });
+    cmd('theme', 'Toggle light / dark theme', toggleTheme, { icon: 'moon' });
+    cmd('appearance', 'Appearance settings…', openSettings, { icon: 'palette', keys: 'Ctrl+,' });
     cmd('palette', 'Command palette…', () => palette(), { keys: 'Ctrl+K', icon: 'command' });
     cmd('help', 'Keyboard shortcuts', () => help(), { keys: 'H' });
 
     const MENUS = {
       File: ['save', 'rename', '-', 'export-html', 'export-md', 'print', '-', 'files'],
       Edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'paste-above', '-', 'duplicate', 'delete', '-', 'up', 'down', '-', 'split', 'merge'],
-      View: ['outline', '-', 'width-narrow', 'width-normal', 'width-wide', 'width-full', '-', 'font-sans', 'font-serif', '-', 'theme'],
+      View: ['outline', '-', 'width-narrow', 'width-normal', 'width-wide', 'width-full', '-', 'font-sans', 'font-serif', '-', 'theme', 'appearance'],
       Insert: ['insert-above', 'insert-below', '-'].concat(Object.keys(TYPES).map((t) => 'add-' + t)),
       Block: Object.keys(TYPES).map((t) => 'to-' + t),
       Help: ['palette', 'help'],
@@ -1356,7 +1473,7 @@
         ['Back to command mode', 'Esc  or  Ctrl+Enter'], ['Finish and select next block', 'Shift+Enter'],
         ['Bold / italic', 'Ctrl+B  /  Ctrl+I'], ['Indent / outdent', 'Tab  /  Shift+Tab'], ['Split block at cursor', 'Alt+-'],
         ['Everywhere', null],
-        ['Save', 'Ctrl+S'],
+        ['Save', 'Ctrl+S'], ['Appearance settings', 'Ctrl+,'],
       ];
       return modal({ title: 'Keyboard shortcuts', wide: true, body: h('div', { class: 'help-grid' }, rows.map(([a, k]) => (k === null ? h('h4', {}, a) : [h('span', {}, a), h('kbd', {}, k)]))), actions: [{ label: 'Close', value: null, primary: true }] });
     }
@@ -1437,7 +1554,7 @@
         h('div', { class: 'topbar' },
           h('a', { class: 'brand', href: '/tree/' + enc(dir), title: 'Back to files' }, logo(), 'Jotter'),
           h('button', { class: 'nbname', title: 'Rename notebook', onclick: renameNb }, base, h('span', { class: 'ext' }, '.jot')),
-          saveState, h('span', { class: 'spacer' }), themeBtn()),
+          saveState, h('span', { class: 'spacer' }), settingsBtn(), themeBtn()),
         menubar,
         h('div', { class: 'toolbar', role: 'toolbar' },
           tbtn('save', 'Save (Ctrl+S)', () => save(true)), h('span', { class: 'tsep' }),
