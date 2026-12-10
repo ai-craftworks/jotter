@@ -198,12 +198,13 @@
 
   /* ---- theme + appearance ---- */
   const themes = () => window.JotThemes;
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   function setDocFont(f) {
-    document.documentElement.dataset.font = f;
-    lsSet('jot.font', f);
+    const jt = themes();
+    if (jt) jt.setFonts({ text: f === 'serif' ? 'serif' : '' });
+    else document.documentElement.dataset.font = f;
   }
   function applyPrefs() {
-    const f = lsGet('jot.font'); if (f) document.documentElement.dataset.font = f;
     const jt = themes();
     if (jt) jt.apply(jt.currentId(), { save: false });
   }
@@ -238,49 +239,198 @@
     const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
     return h('button', { class: 'tbtn theme-toggle', title: label, 'aria-label': label, onclick: toggleTheme, html: icon(dark ? 'sun' : 'moon') });
   };
-  const settingsBtn = () => h('button', { class: 'tbtn', title: 'Appearance settings', 'aria-label': 'Appearance settings', onclick: openSettings, html: icon('palette') });
+  const settingsBtn = () => h('button', { class: 'tbtn', title: 'Appearance settings', 'aria-label': 'Appearance settings', onclick: () => openSettings(), html: icon('palette') });
 
-  function openSettings() {
+  function openSettings(start = 'themes') {
     const jt = themes();
-    const all = jt ? jt.list : [];
-    let activeId = jt ? jt.currentId() : lsGet('jot.theme');
-    const cards = h('div', { class: 'settings' });
-    const systemNote = h('p', { class: 'theme-system' }, 'Following your system appearance. Choosing a theme overrides it.');
-    const markActive = () => {
-      $$('.theme-card', cards).forEach((c) => c.classList.toggle('on', c.dataset.themeId === activeId));
-      systemNote.hidden = !(jt && jt.followingSystem());
+    const state = { tab: start };
+    let fontNotice = '';
+    const tabs = h('div', { class: 'tabs', role: 'tablist' });
+    const panel = h('div', { class: 'settings-panel' });
+    const draw = () => {
+      $$('.tab-btn', tabs).forEach((b) => {
+        const on = b.dataset.tab === state.tab;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      panel.replaceChildren(...(state.tab === 'themes' ? [themesTab()] : state.tab === 'colors' ? [colorsTab()] : [fontsTab()]));
     };
-    const group = (mode, label) => h('section', { class: 'theme-group', 'aria-label': label + ' themes' },
-      h('h4', {}, label),
-      h('div', { class: 'theme-grid' }, all.filter((t) => t.mode === mode).map((t) => h('button', {
-        class: 'theme-card' + (t.id === activeId ? ' on' : ''), type: 'button', title: t.name, 'data-theme-id': t.id,
-        onclick: () => { activeId = t.id; applyTheme(t.id); markActive(); },
-      },
-      h('span', { class: 'theme-swatch', style: 'background:' + t.colors.bg },
-        h('span', { class: 'sw-paper', style: 'background:' + t.colors.paper + ';border-color:' + t.colors.line },
-          h('span', { class: 'sw-line', style: 'background:' + t.colors.fg }),
-          h('span', { class: 'sw-line short', style: 'background:' + t.colors.muted }),
-          h('span', { class: 'sw-dots' },
-            h('i', { style: 'background:' + t.colors.brand }),
-            h('i', { style: 'background:' + t.colors.accent })))),
-      h('span', { class: 'theme-name' }, t.name)))));
 
-    const font = h('div', { class: 'seg', role: 'group', 'aria-label': 'Document font' },
-      [['sans', 'Sans-serif'], ['serif', 'Serif']].map(([id, label]) => h('button', {
-        class: 'seg-btn' + ((lsGet('jot.font') || 'sans') === id ? ' on' : ''), type: 'button',
-        onclick: (e) => { setDocFont(id); $$('.seg-btn', e.currentTarget.parentElement).forEach((b) => b.classList.toggle('on', b === e.currentTarget)); },
-      }, label)));
+    const swatch = (t) => h('span', { class: 'theme-swatch', style: 'background:' + t.vars['--bg'] },
+      h('span', { class: 'sw-paper', style: 'background:' + t.vars['--paper'] + ';border-color:' + t.vars['--line'] },
+        h('span', { class: 'sw-line', style: 'background:' + t.vars['--h1'] }),
+        h('span', { class: 'sw-line short', style: 'background:' + t.vars['--muted'] }),
+        h('span', { class: 'sw-dots' },
+          h('i', { style: 'background:' + t.vars['--brand'] }),
+          h('i', { style: 'background:' + t.vars['--accent'] }))));
 
-    cards.append(
-      h('div', { class: 'settings-head' }, h('span', {}, 'Theme'),
-        jt ? h('button', { class: 'linkbtn', type: 'button', onclick: () => { jt.useSystem(); activeId = jt.currentId(); markActive(); } }, 'Follow system') : null),
-      group('light', 'Light'),
-      group('dark', 'Dark'),
-      systemNote,
-      h('div', { class: 'settings-sep' }),
-      h('div', { class: 'settings-row' }, h('span', { class: 'settings-label' }, 'Document font'), font));
-    markActive();
-    modal({ title: 'Appearance', body: cards, actions: [{ label: 'Done', value: true, primary: true }], wide: true });
+    function themesTab() {
+      const all = jt ? jt.list : [];
+      const wrap = h('div', { class: 'settings' });
+      let activeId = jt ? jt.currentId() : lsGet('jot.theme');
+      const systemNote = h('p', { class: 'theme-system' }, 'Following your system appearance. Choosing a theme overrides it.');
+      const markActive = () => {
+        $$('.theme-card', wrap).forEach((c) => c.classList.toggle('on', c.dataset.themeId === activeId));
+        systemNote.hidden = !(jt && jt.followingSystem());
+      };
+      const group = (mode, label) => h('section', { class: 'theme-group', 'aria-label': label + ' themes' },
+        h('h4', {}, label),
+        h('div', { class: 'theme-grid' }, all.filter((t) => t.mode === mode).map((t) => h('button', {
+          class: 'theme-card' + (t.id === activeId ? ' on' : ''), type: 'button', title: t.name, 'data-theme-id': t.id,
+          onclick: () => { activeId = t.id; applyTheme(t.id); markActive(); },
+        },
+        swatch(t),
+        h('span', { class: 'theme-name' }, t.name)))));
+      wrap.append(
+        h('div', { class: 'settings-head' }, h('span', {}, 'Theme'),
+          jt ? h('button', { class: 'linkbtn', type: 'button', onclick: () => { jt.useSystem(); activeId = jt.currentId(); markActive(); } }, 'Follow system') : null),
+        group('light', 'Light'),
+        group('dark', 'Dark'),
+        systemNote);
+      markActive();
+      return wrap;
+    }
+
+    function colorRow(field, resetBtn) {
+      const custom = jt.customColor(field.key);
+      const value = custom || cssVar(field.var) || '#000000';
+      const safe = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v : '#000000');
+      const hexEl = h('span', { class: 'color-hex', title: custom ? 'Custom color' : 'Theme color' }, (custom || safe(value)).toUpperCase());
+      const row = h('div', { class: 'color-row' + (custom ? ' custom' : '') });
+      const chip = h('span', { class: 'color-chip', style: 'background:' + safe(value) });
+      const input = h('input', { type: 'color', class: 'color-input', value: safe(value), 'aria-label': field.label });
+      const pick = h('span', { class: 'color-pick', title: 'Change ' + field.label.toLowerCase() }, chip, input);
+      const clear = h('button', {
+        class: 'color-clear', type: 'button', title: 'Use the theme color', 'aria-label': 'Reset ' + field.label, hidden: !custom,
+        html: icon('undo', 14),
+        onclick: () => {
+          jt.setColors({ [field.key]: null });
+          const v = safe(cssVar(field.var));
+          input.value = v;
+          chip.style.background = v;
+          hexEl.textContent = v.toUpperCase();
+          hexEl.title = 'Theme color';
+          row.classList.remove('custom');
+          clear.hidden = true;
+          resetBtn.disabled = !jt.hasCustomColors();
+        },
+      });
+      input.addEventListener('input', () => {
+        jt.setColors({ [field.key]: input.value });
+        chip.style.background = input.value;
+        hexEl.textContent = input.value.toUpperCase();
+        hexEl.title = 'Custom color';
+        row.classList.add('custom');
+        clear.hidden = false;
+        resetBtn.disabled = false;
+      });
+      row.append(h('span', { class: 'color-name' }, field.label), hexEl, pick, clear);
+      return row;
+    }
+
+    function colorsTab() {
+      const wrap = h('div', { class: 'settings' });
+      if (!jt) { wrap.append(h('p', { class: 'muted' }, 'Themes are unavailable in this browser.')); return wrap; }
+      const theme = jt.current();
+      const reset = h('button', { class: 'linkbtn', type: 'button', onclick: () => { jt.resetColors(); draw(); } }, 'Reset colors');
+      reset.disabled = !jt.hasCustomColors();
+      wrap.append(
+        h('div', { class: 'settings-head' }, h('span', {}, 'Colors'), reset),
+        h('p', { class: 'settings-note' }, 'Overrides apply to the current theme (' + theme.name + '). Every theme keeps its own custom colors.'));
+      for (const group of ['Surfaces', 'Text', 'Headings', 'Accents']) {
+        wrap.append(h('section', { class: 'color-group', 'aria-label': group + ' colors' },
+          h('h4', {}, group),
+          jt.colors.filter((c) => c.group === group).map((field) => colorRow(field, reset))));
+      }
+      return wrap;
+    }
+
+    function fontsTab() {
+      const wrap = h('div', { class: 'settings' });
+      if (!jt) { wrap.append(h('p', { class: 'muted' }, 'Themes are unavailable in this browser.')); return wrap; }
+      const installed = jt.installedFonts();
+      const reset = h('button', { class: 'linkbtn', type: 'button', onclick: () => { jt.resetFonts(); draw(); } }, 'Reset fonts');
+      const anyFont = () => jt.fontSlots.some((s) => jt.customFont(s.key));
+      reset.disabled = !anyFont();
+      const scan = h('button', {
+        class: 'linkbtn', type: 'button', title: 'Ask the browser for the font families installed on this system',
+        onclick: async () => {
+          fontNotice = 'Looking for installed fonts…';
+          draw();
+          const r = await jt.scanFonts();
+          if (r.status === 'ok') fontNotice = 'Found ' + r.families.length + ' installed families. They are listed under “Installed on this system”.';
+          else if (r.status === 'unsupported') fontNotice = 'This browser cannot list system fonts. Choose “Custom font family…” and type the exact name.';
+          else if (r.status === 'denied') fontNotice = 'Access to installed fonts was denied. Choose “Custom font family…” and type the exact name.';
+          else fontNotice = 'Could not read installed fonts. Choose “Custom font family…” and type the exact name.';
+          draw();
+        },
+      }, 'Scan installed fonts');
+      const notice = h('p', { class: 'settings-note' }, fontNotice || 'Fonts apply to every theme. Pick a preset, scan for fonts installed on this system, or type a family name.');
+      wrap.append(
+        h('div', { class: 'settings-head' }, h('span', {}, 'Fonts'), h('span', { class: 'settings-actions' }, scan, reset)),
+        notice);
+      for (const slot of jt.fontSlots) {
+        const chosen = jt.customFont(slot.key);
+        const isSys = chosen.startsWith('sys:');
+        const sysFamily = isSys ? chosen.slice(4) : '';
+        const listed = isSys && installed.includes(sysFamily);
+        const custom = isSys && !listed;
+        const stack = jt.fontStack(chosen, slot.fallback) || '';
+        const line = h('span', { style: stack ? 'font-family:' + stack : '' }, 'The quick brown fox jumps over the lazy dog.');
+
+        const options = [h('option', { value: '' }, 'Theme default')];
+        options.push(h('optgroup', { label: 'Presets' }, jt.fonts.map((f) => h('option', { value: f.id }, f.label))));
+        if (installed.length) {
+          options.push(h('optgroup', { label: 'Installed on this system (' + installed.length + ')' },
+            installed.map((f) => h('option', { value: 'sys:' + f }, f))));
+        }
+        if (custom) options.push(h('option', { value: 'sys:' + sysFamily }, sysFamily));
+        options.push(h('option', { value: '__custom' }, 'Custom font family…'));
+
+        const select = h('select', { class: 'sel font-select', 'aria-label': slot.label + ' font' }, options);
+        select.value = custom ? '__custom' : chosen;
+
+        const familyInput = h('input', {
+          class: 'input font-custom', type: 'text', placeholder: 'Exact font family name', 'aria-label': slot.label + ' family name',
+          value: sysFamily, hidden: !custom,
+        });
+        familyInput.addEventListener('change', () => {
+          const family = familyInput.value.trim();
+          if (!family) return;
+          jt.setFonts({ [slot.key]: 'sys:' + family });
+          line.style.fontFamily = jt.fontStack('sys:' + family, slot.fallback) || '';
+          reset.disabled = !anyFont();
+        });
+        select.addEventListener('change', () => {
+          if (select.value === '__custom') {
+            familyInput.hidden = false;
+            familyInput.focus();
+            return;
+          }
+          familyInput.hidden = true;
+          jt.setFonts({ [slot.key]: select.value });
+          line.style.fontFamily = jt.fontStack(select.value, slot.fallback) || '';
+          reset.disabled = !anyFont();
+        });
+        wrap.append(h('section', { class: 'font-group' },
+          h('div', { class: 'font-head' },
+            h('span', { class: 'font-name' }, slot.label),
+            h('span', { class: 'font-hint' }, slot.hint),
+            select),
+          h('div', { class: 'font-preview' }, line),
+          familyInput));
+      }
+      return wrap;
+    }
+
+    [['themes', 'Themes'], ['colors', 'Colors'], ['fonts', 'Fonts']].forEach(([id, label]) => {
+      tabs.append(h('button', {
+        class: 'tab-btn', type: 'button', role: 'tab', 'data-tab': id, 'aria-selected': 'false',
+        onclick: () => { state.tab = id; draw(); },
+      }, label));
+    });
+    draw();
+    modal({ title: 'Appearance', body: h('div', { class: 'settings-shell' }, tabs, panel), actions: [{ label: 'Done', value: true, primary: true }], wide: true });
   }
 
   document.addEventListener('keydown', (e) => {
@@ -292,42 +442,8 @@
 
   /* ---- mermaid ---- */
   let mmdLoading = null;
-  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const mmdConfig = () => ({
-    startOnLoad: false,
-    securityLevel: 'strict',
-    suppressErrorRendering: true,
-    theme: 'base',
-    themeVariables: {
-      darkMode: isDark(),
-      background: cssVar('--paper'),
-      fontFamily: cssVar('--sans'),
-      fontSize: '15px',
-      textColor: cssVar('--fg'),
-      primaryColor: cssVar('--brand-soft'),
-      primaryTextColor: cssVar('--fg'),
-      primaryBorderColor: cssVar('--brand'),
-      secondaryColor: cssVar('--accent-soft'),
-      secondaryTextColor: cssVar('--fg'),
-      secondaryBorderColor: cssVar('--accent'),
-      tertiaryColor: cssVar('--code-bg'),
-      tertiaryTextColor: cssVar('--fg'),
-      tertiaryBorderColor: cssVar('--line'),
-      mainBkg: cssVar('--brand-soft'),
-      nodeBorder: cssVar('--brand'),
-      nodeTextColor: cssVar('--fg'),
-      clusterBkg: cssVar('--code-bg'),
-      clusterBorder: cssVar('--line'),
-      lineColor: cssVar('--muted'),
-      titleColor: cssVar('--fg'),
-      edgeLabelBackground: cssVar('--paper'),
-      noteBkgColor: cssVar('--accent-soft'),
-      noteTextColor: cssVar('--fg'),
-      noteBorderColor: cssVar('--accent'),
-      errorBkgColor: cssVar('--danger-bg'),
-      errorTextColor: cssVar('--danger'),
-    },
-  });
+  /* Mermaid keeps its own light/dark themes; Jotter colors do not leak into diagrams. */
+  const mmdConfig = () => ({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: isDark() ? 'dark' : 'default' });
   function loadMermaid() {
     if (window.mermaid) return Promise.resolve(window.mermaid);
     if (mmdLoading) return mmdLoading;
@@ -1360,7 +1476,13 @@
     }
     function setWidth(w) { prefs.width = w; lsSet('jot.width', w); page.dataset.width = w; }
     function setFont(f) { setDocFont(f); }
+    /* Mermaid only has a light and a dark scheme, so re-render only when the
+       mode flips; color and font tweaks leave existing diagrams untouched. */
+    let mmdMode = document.documentElement.dataset.mode || (isDark() ? 'dark' : 'light');
     function onTheme() {
+      const mode = document.documentElement.dataset.mode || (isDark() ? 'dark' : 'light');
+      if (mode === mmdMode) return;
+      mmdMode = mode;
       const blocks = nb.blocks.filter((b) => b.type === 'mermaid');
       if (!blocks.length) return;
       if (window.mermaid) { try { window.mermaid.initialize(mmdConfig()); } catch (e) { /* retry when rendering */ } }

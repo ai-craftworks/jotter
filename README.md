@@ -26,7 +26,13 @@ Uploaded or pasted media is stored in `<notebook>_assets/` next to the notebook 
 
 ## Appearance
 
-Open **Appearance** from the palette icon in the top bar, the View menu, or Ctrl+, to pick from 20 light and 20 dark themes and choose the document font. The choice is saved in the browser and applies to every folder and notebook; the sun/moon button switches between your last light and dark themes.
+Open **Appearance** from the palette icon in the top bar, the View menu, or Ctrl+, to tune how Jotter looks. The choice is saved in the browser and applies to every folder and notebook; the sun/moon button switches between your last light and dark themes.
+
+- **Themes** — 20 light and 20 dark palettes, including One Light, GitHub Light, Solarized Light, Catppuccin Latte, One Dark Pro, Tokyo Night, Monokai, Dracula, Nord, Gruvbox, Catppuccin Mocha and GitHub Dark. Scroll the panel for the full set.
+- **Colors** — override individual colors for the current theme: page and document backgrounds, body and muted text, headings **H1 through H6 individually**, bold text, links, blockquotes, code and inline-code backgrounds, table headers, borders, highlights, selection and the accent colors. Every theme keeps its own overrides; the undo button beside a color restores the theme value.
+- **Fonts** — pick separate font stacks for text, headings, code and the interface. Choose a preset, **scan for the font families installed on your system** (Chrome/Edge ask for permission once), or type any family name under “Custom font family…”. Fonts apply to every theme and need no download.
+
+Mermaid diagrams keep Mermaid's own light/dark styling rather than the Jotter palette, so diagrams look the same as before regardless of the selected theme.
 
 ## Keys
 
