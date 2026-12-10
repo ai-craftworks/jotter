@@ -24,9 +24,19 @@ Mermaid diagrams are rendered locally by the bundled `public/mermaid.min.js` (Me
 
 Uploaded or pasted media is stored in `<notebook>_assets/` next to the notebook and follows it on rename, duplicate and delete.
 
+## Appearance
+
+Open **Appearance** from the palette icon in the top bar, the View menu, or Ctrl+, to tune how Jotter looks. The choice is saved in the browser and applies to every folder and notebook; the sun/moon button switches between your last light and dark themes.
+
+- **Themes** — 20 light and 20 dark palettes, including One Light, GitHub Light, Solarized Light, Catppuccin Latte, One Dark Pro, Tokyo Night, Monokai, Dracula, Nord, Gruvbox, Catppuccin Mocha and GitHub Dark. Scroll the panel for the full set.
+- **Colors** — override individual colors for the current theme: page and document backgrounds, body and muted text, headings **H1 through H6 individually**, bold text, links, blockquotes, code and inline-code backgrounds, table headers, borders, highlights, selection and the accent colors. Every theme keeps its own overrides; the undo button beside a color restores the theme value.
+- **Fonts** — pick separate font stacks for text, headings, code and the interface. Choose a preset, **scan for the font families installed on your system** (Chrome/Edge ask for permission once), or type any family name under “Custom font family…”. Fonts apply to every theme and need no download.
+
+Mermaid diagrams keep Mermaid's own light/dark styling rather than the Jotter palette, so diagrams look the same as before regardless of the selected theme.
+
 ## Keys
 
-Esc = command mode, Enter = edit. A/B insert above/below, DD delete, C/X/V copy/cut/paste, Z undo, M/Y Markdown/code, 1-6 heading level, Shift+Enter next block, Alt+Up/Down move, Ctrl+S save, Ctrl+K command palette, H all shortcuts.
+Esc = command mode, Enter = edit. A/B insert above/below, DD delete, C/X/V copy/cut/paste, Z undo, M/Y Markdown/code, 1-6 heading level, Shift+Enter next block, Alt+Up/Down move, Ctrl+S save, Ctrl+K command palette, Ctrl+, appearance settings, H all shortcuts.
 
 ## Files and export
 

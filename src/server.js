@@ -10,7 +10,7 @@ const VERSION = require('../package.json').version;
 
 const EXT = '.jot';
 const PUBLIC = path.join(__dirname, '..', 'public');
-const STATIC = new Set(['render.js', 'app.js', 'style.css', 'doc.css', 'mermaid.min.js']);
+const STATIC = new Set(['render.js', 'themes.js', 'app.js', 'style.css', 'doc.css', 'mermaid.min.js']);
 const LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
 
 const MIME = {

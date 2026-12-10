@@ -12,6 +12,11 @@
   --doc-font: var(--sans);
   --tk-com: #7a828a; --tk-str: #0f5f6a; --tk-num: #9a4f1a; --tk-kw: #c2454b; --tk-fn: #6a52c9; --tk-key: #2f7a57;
   --note: #2f6fdb; --tip: #2f8a5a; --warning: #b07a16; --danger: #d45a57;
+  --on-brand: #ffffff; --on-danger: #ffffff;
+  --h1: #24303a; --h2: #24303a; --h3: #24303a; --h4: #24303a; --h5: #24303a; --h6: #24303a;
+  --strong: #24303a; --link: #1f7a78; --quote: #6f7a84;
+  --code-inline-bg: #f7f5f2; --thead-bg: #f7f5f2;
+  --mark-bg: #ffe38a; --mark-fg: #222222; --sel-bg: #d3e6e4; --head-font: var(--doc-font);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -24,10 +29,15 @@
     --shadow: 0 1px 2px rgba(0,0,0,.2), 0 10px 28px rgba(0,0,0,.28);
     --tk-com: #8b949e; --tk-str: #8fd7d2; --tk-num: #f2bf84; --tk-kw: #ff8f8a; --tk-fn: #cbb3ff; --tk-key: #8ad8a5;
     --note: #7eb0ff; --tip: #7bd69a; --warning: #f0c86a; --danger: #ff8d89;
+    --on-brand: #102322; --on-danger: #241313;
+    --h1: #e7eaed; --h2: #e7eaed; --h3: #e7eaed; --h4: #e7eaed; --h5: #e7eaed; --h6: #e7eaed;
+    --strong: #e7eaed; --link: #5cc9c2; --quote: #9aa6b1;
+    --code-inline-bg: #171d22; --thead-bg: #171d22;
+    --mark-bg: #5c4a1c; --mark-fg: #f4ead3; --sel-bg: #274a52;
     color-scheme: dark;
   }
 }
-:root[data-theme="dark"] {
+:root[data-mode="dark"], :root[data-theme="dark"] {
   --bg: #14181c; --paper: #1b2127; --fg: #e7eaed; --muted: #9aa6b1;
   --line: #36414b; --line-soft: #2a333b; --hover: #232b33;
   --brand: #5cc9c2; --brand-soft: #183338; --brand-ink: #8de0da;
@@ -36,6 +46,11 @@
   --shadow: 0 1px 2px rgba(0,0,0,.2), 0 10px 28px rgba(0,0,0,.28);
   --tk-com: #8b949e; --tk-str: #8fd7d2; --tk-num: #f2bf84; --tk-kw: #ff8f8a; --tk-fn: #cbb3ff; --tk-key: #8ad8a5;
   --note: #7eb0ff; --tip: #7bd69a; --warning: #f0c86a; --danger: #ff8d89;
+  --on-brand: #102322; --on-danger: #241313;
+  --h1: #e7eaed; --h2: #e7eaed; --h3: #e7eaed; --h4: #e7eaed; --h5: #e7eaed; --h6: #e7eaed;
+  --strong: #e7eaed; --link: #5cc9c2; --quote: #9aa6b1;
+  --code-inline-bg: #171d22; --thead-bg: #171d22;
+  --mark-bg: #5c4a1c; --mark-fg: #f4ead3; --sel-bg: #274a52;
   color-scheme: dark;
 }
 :root[data-font="serif"] { --doc-font: var(--serif); }
@@ -44,32 +59,35 @@
 .md { font-family: var(--doc-font); font-size: 16px; line-height: 1.65; color: var(--fg); overflow-wrap: anywhere; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
-.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { line-height: 1.25; margin: 1.3em 0 .5em; font-weight: 650; }
-.md h1 { font-size: 2em; padding-bottom: .25em; border-bottom: 1px solid var(--line-soft); }
-.md h2 { font-size: 1.5em; padding-bottom: .2em; border-bottom: 1px solid var(--line-soft); }
-.md h3 { font-size: 1.25em; }
-.md h4 { font-size: 1.05em; }
-.md h5, .md h6 { font-size: .95em; color: var(--muted); }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { line-height: 1.25; margin: 1.3em 0 .5em; font-weight: 650; font-family: var(--head-font); }
+.md h1 { font-size: 2em; padding-bottom: .25em; border-bottom: 1px solid var(--line-soft); color: var(--h1); }
+.md h2 { font-size: 1.5em; padding-bottom: .2em; border-bottom: 1px solid var(--line-soft); color: var(--h2); }
+.md h3 { font-size: 1.25em; color: var(--h3); }
+.md h4 { font-size: 1.05em; color: var(--h4); }
+.md h5 { font-size: .95em; color: var(--h5); }
+.md h6 { font-size: .95em; color: var(--h6); }
 .md p, .md ul, .md ol, .md blockquote, .md .tbl, .md .codeblock { margin: 0 0 .9em; }
 .md ul, .md ol { padding-left: 1.6em; }
 .md li > ul, .md li > ol, .md li > p { margin: .25em 0; }
 .md li.task { list-style: none; margin-left: -1.4em; }
 .md li.task input { margin-right: .5em; }
-.md blockquote { padding: .1em 1em; border-left: 4px solid var(--line); color: var(--muted); }
-.md a, .callout a, figcaption a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.md blockquote { padding: .1em 1em; border-left: 4px solid var(--line); color: var(--quote); }
+.md a, .callout a, figcaption a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.md strong, .md b { color: var(--strong); }
 .md img { max-width: 100%; height: auto; border-radius: 4px; }
 .md code, .callout code, figcaption code {
-  font-family: var(--mono); font-size: .88em; background: var(--code-bg);
+  font-family: var(--mono); font-size: .88em; background: var(--code-inline-bg);
   border: 1px solid var(--line-soft); border-radius: 4px; padding: .1em .35em;
 }
 .md pre code, .codeblock code { background: none; border: 0; padding: 0; font-size: inherit; }
 .md hr, .blk > hr, .view > hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
-.md mark { background: #ffe38a; color: #222; padding: 0 .15em; border-radius: 2px; }
+.md mark { background: var(--mark-bg); color: var(--mark-fg); padding: 0 .15em; border-radius: 2px; }
 .md del { color: var(--muted); }
 .tbl { overflow-x: auto; }
 .md table, .view table, .doc table { border-collapse: collapse; font-size: .95em; min-width: 40%; }
 .md th, .md td, .view th, .view td, .doc th, .doc td { border: 1px solid var(--line); padding: .4em .8em; text-align: left; vertical-align: top; }
-.md th, .view th, .doc th { background: var(--code-bg); font-weight: 600; }
+.md th, .view th, .doc th { background: var(--thead-bg); font-weight: 600; }
+::selection { background: var(--sel-bg); }
 
 /* ---- code ---- */
 .codeblock {
@@ -133,7 +151,7 @@ ul.todo li.done span { color: var(--muted); text-decoration: line-through; }
 ul.todo input { transform: scale(1.15); }
 .toc { font: 15px/1.9 var(--doc-font); }
 .toc-title { font: 600 13px var(--sans); color: var(--muted); margin-bottom: 4px; }
-.toc a { display: block; color: var(--brand); text-decoration: none; }
+.toc a { display: block; color: var(--link); text-decoration: none; }
 .toc a:hover { text-decoration: underline; }
 .toc .lvl2 { padding-left: 1.2em; } .toc .lvl3 { padding-left: 2.4em; }
 .toc .lvl4 { padding-left: 3.6em; } .toc .lvl5 { padding-left: 4.8em; }
@@ -144,6 +162,31 @@ body.export { margin: 0; background: var(--paper); color: var(--fg); font-family
 .blk { margin: 0 0 1.1em; }
 .blk h1:first-child { margin-top: 0; }
 @media print {
+  /* Paper is white: force light ink even when a dark theme is on screen or the
+     exported page is opened on a dark-mode system. */
+  :root {
+    --bg: #ffffff !important; --paper: #ffffff !important; --fg: #1a2026 !important;
+    --muted: #5b6670 !important; --line: #d9dee3 !important; --line-soft: #e9edf0 !important;
+    --hover: #f4f6f8 !important; --code-bg: #f7f7f8 !important;
+    --brand: #1f7a78 !important; --brand-soft: #eaf4f3 !important; --brand-ink: #155e5d !important;
+    --accent-soft: #fbefe8 !important; --danger-bg: #fdeceb !important;
+    --note: #2f6fdb !important; --tip: #2f8a5a !important; --warning: #8f6410 !important; --danger: #b8443f !important;
+    --h1: #1a2026 !important; --h2: #1a2026 !important; --h3: #1a2026 !important; --h4: #1a2026 !important; --h5: #1a2026 !important; --h6: #1a2026 !important;
+    --strong: #1a2026 !important; --link: #155e5d !important; --quote: #5b6670 !important;
+    --code-inline-bg: #f2f4f6 !important; --thead-bg: #f2f4f6 !important;
+    --mark-bg: #ffe38a !important; --mark-fg: #222222 !important; --sel-bg: #d3e6e4 !important;
+    --shadow: none !important;
+    color-scheme: light;
+  }
+  .mmd svg { color: #1a2026 !important; }
+  .mmd svg .node rect, .mmd svg .node polygon, .mmd svg .node circle, .mmd svg .node path,
+  .mmd svg .cluster rect, .mmd svg .note rect { fill: #f3f6f7 !important; stroke: #4a5560 !important; }
+  .mmd svg .nodeLabel, .mmd svg .label, .mmd svg .cluster-label, .mmd svg text, .mmd svg tspan {
+    fill: #1a2026 !important; color: #1a2026 !important;
+  }
+  .mmd svg .edgePath path, .mmd svg .flowchart-link, .mmd svg .messageLine0, .mmd svg .messageLine1 { stroke: #4a5560 !important; }
+  .mmd svg marker path, .mmd svg .marker { fill: #4a5560 !important; stroke: #4a5560 !important; }
+  .mmd svg .edgeLabel, .mmd svg .edgeLabel rect, .mmd svg .labelBkg { fill: #ffffff !important; background: #ffffff !important; color: #1a2026 !important; }
   body.export { background: #fff; }
   .doc { padding: 0; max-width: none; }
 }
