@@ -1,34 +1,41 @@
 /* Theme tokens + styles for rendered document content. Also inlined into HTML exports. */
 :root {
-  --bg: #f1f3f5; --paper: #ffffff; --fg: #1f2328; --muted: #6a737d;
-  --line: #d5d9de; --line-soft: #e6e9ec; --hover: #f3f5f7;
-  --brand: #0b7285; --brand-soft: #e3f4f7;
-  --cmd: #42a5f5; --edit: #66bb6a; --danger-bg: #fdecea;
-  --code-bg: #f6f8fa;
+  --bg: #f6f4f1; --paper: #fffdfb; --fg: #24303a; --muted: #6f7a84;
+  --line: #ddd7cf; --line-soft: #eae5de; --hover: #f6f2ee;
+  --brand: #1f7a78; --brand-soft: #e6f4f2; --brand-ink: #155e5d;
+  --cmd: #4f8df7; --edit: #35a06a; --danger-bg: #fdeceb;
+  --code-bg: #f7f5f2; --accent: #e07a3f; --accent-soft: #fbefe8;
+  --shadow: 0 1px 2px rgba(36,48,58,.04), 0 8px 24px rgba(36,48,58,.05);
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --serif: Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --sans: "Aptos", "Segoe UI Variable", "Segoe UI", "Trebuchet MS", sans-serif;
+  --serif: "Iowan Old Style", Charter, "Palatino Linotype", Georgia, serif;
   --doc-font: var(--sans);
-  --tk-com: #6e7781; --tk-str: #0a3069; --tk-num: #0550ae; --tk-kw: #cf222e; --tk-fn: #8250df; --tk-key: #116329;
-  --note: #0969da; --tip: #1a7f37; --warning: #9a6700; --danger: #cf222e;
+  --tk-com: #7a828a; --tk-str: #0f5f6a; --tk-num: #9a4f1a; --tk-kw: #c2454b; --tk-fn: #6a52c9; --tk-key: #2f7a57;
+  --note: #2f6fdb; --tip: #2f8a5a; --warning: #b07a16; --danger: #d45a57;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #101214; --paper: #1a1d21; --fg: #e4e7ea; --muted: #939ca5;
-    --line: #353b42; --line-soft: #2a2f35; --hover: #23272c;
-    --brand: #3bc0d6; --brand-soft: #16343a; --danger-bg: #3a1c1c; --code-bg: #14171a;
-    --tk-com: #8b949e; --tk-str: #a5d6ff; --tk-num: #79c0ff; --tk-kw: #ff7b72; --tk-fn: #d2a8ff; --tk-key: #7ee787;
-    --note: #58a6ff; --tip: #56d364; --warning: #e3b341; --danger: #ff7b72;
+    --bg: #14181c; --paper: #1b2127; --fg: #e7eaed; --muted: #9aa6b1;
+    --line: #36414b; --line-soft: #2a333b; --hover: #232b33;
+    --brand: #5cc9c2; --brand-soft: #183338; --brand-ink: #8de0da;
+    --cmd: #7aa7ff; --edit: #67c48f; --danger-bg: #3a2324;
+    --code-bg: #171d22; --accent: #f0a06a; --accent-soft: #34261f;
+    --shadow: 0 1px 2px rgba(0,0,0,.2), 0 10px 28px rgba(0,0,0,.28);
+    --tk-com: #8b949e; --tk-str: #8fd7d2; --tk-num: #f2bf84; --tk-kw: #ff8f8a; --tk-fn: #cbb3ff; --tk-key: #8ad8a5;
+    --note: #7eb0ff; --tip: #7bd69a; --warning: #f0c86a; --danger: #ff8d89;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #101214; --paper: #1a1d21; --fg: #e4e7ea; --muted: #939ca5;
-  --line: #353b42; --line-soft: #2a2f35; --hover: #23272c;
-  --brand: #3bc0d6; --brand-soft: #16343a; --danger-bg: #3a1c1c; --code-bg: #14171a;
-  --tk-com: #8b949e; --tk-str: #a5d6ff; --tk-num: #79c0ff; --tk-kw: #ff7b72; --tk-fn: #d2a8ff; --tk-key: #7ee787;
-  --note: #58a6ff; --tip: #56d364; --warning: #e3b341; --danger: #ff7b72;
+  --bg: #14181c; --paper: #1b2127; --fg: #e7eaed; --muted: #9aa6b1;
+  --line: #36414b; --line-soft: #2a333b; --hover: #232b33;
+  --brand: #5cc9c2; --brand-soft: #183338; --brand-ink: #8de0da;
+  --cmd: #7aa7ff; --edit: #67c48f; --danger-bg: #3a2324;
+  --code-bg: #171d22; --accent: #f0a06a; --accent-soft: #34261f;
+  --shadow: 0 1px 2px rgba(0,0,0,.2), 0 10px 28px rgba(0,0,0,.28);
+  --tk-com: #8b949e; --tk-str: #8fd7d2; --tk-num: #f2bf84; --tk-kw: #ff8f8a; --tk-fn: #cbb3ff; --tk-key: #8ad8a5;
+  --note: #7eb0ff; --tip: #7bd69a; --warning: #f0c86a; --danger: #ff8d89;
   color-scheme: dark;
 }
 :root[data-font="serif"] { --doc-font: var(--serif); }

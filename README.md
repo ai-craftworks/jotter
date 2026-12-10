@@ -20,7 +20,7 @@ Markdown, Rich text (basic formatting with pasted images), Code (highlighted, ne
 
 Rich text supports bold, italic, underline, strikethrough, lists, links and images. Paste a screenshot or drag an image into the block and it is uploaded for you.
 
-Mermaid diagrams are rendered locally by the bundled `public/mermaid.min.js` (Mermaid 12.3.0, MIT licence in `public/mermaid.LICENSE`); no network access is needed. Diagrams are cached as SVG so HTML export and print work offline, and Markdown export writes a readable fenced `mermaid` code block.
+Mermaid diagrams are rendered locally by the bundled `public/mermaid.min.js` (Mermaid 12.3.0, MIT licence in `public/mermaid.LICENSE`); no network access is needed. Diagrams show a rendered preview by default, like Markdown: double-click a diagram (or press Enter on it) to edit the source, then press Shift+Enter, Ctrl+Enter or click **Run** to render it; Shift+click a rendered diagram to render it again. Diagrams are cached as SVG so HTML export and print work offline, and Markdown export writes a readable fenced `mermaid` code block.
 
 Uploaded or pasted media is stored in `<notebook>_assets/` next to the notebook and follows it on rename, duplicate and delete.
 
