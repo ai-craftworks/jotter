@@ -147,6 +147,13 @@ kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line)
 .cell-tools { position: absolute; top: 6px; right: 6px; display: none; background: color-mix(in srgb, var(--paper) 94%, var(--bg)); border: 1px solid var(--line); border-radius: 10px; padding: 2px; z-index: 2; box-shadow: 0 6px 16px rgba(20,30,40,.1); }
 .cell:hover .cell-tools, .cell.selected .cell-tools { display: flex; }
 .cell-tools .tbtn { width: 28px; height: 26px; }
+/* While editing, the block tools become a header row above the content instead
+   of floating over the text on the right. */
+.cell.editing { flex-wrap: wrap; }
+.cell.editing .cell-tools {
+  position: static; order: -1; display: flex; width: 100%; justify-content: flex-end;
+  padding: 2px 8px 0; background: none; border: 0; border-radius: 0; box-shadow: none;
+}
 .cell .view { min-height: 24px; cursor: default; }
 .placeholder { color: var(--muted); font-style: italic; padding: 6px 0; }
 .view iframe { pointer-events: none; }
