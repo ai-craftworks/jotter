@@ -83,7 +83,7 @@
     search: '<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>',
     moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
-    palette: '<path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.2 0-1.1.9-2 2-2h2.5A3.5 3.5 0 0 0 21 12a10 10 0 0 0-9-10z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="16.5" cy="10.5" r="1" fill="currentColor"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
     undo: '<path d="M3 7v6h6"/><path d="M3 13a9 9 0 1 0 3-7.7L3 8"/>',
@@ -239,7 +239,7 @@
     const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
     return h('button', { class: 'tbtn theme-toggle', title: label, 'aria-label': label, onclick: toggleTheme, html: icon(dark ? 'sun' : 'moon') });
   };
-  const settingsBtn = () => h('button', { class: 'tbtn', title: 'Appearance settings', 'aria-label': 'Appearance settings', onclick: () => openSettings(), html: icon('palette') });
+  const settingsBtn = () => h('button', { class: 'tbtn', title: 'Settings and appearance', 'aria-label': 'Settings and appearance', onclick: () => openSettings(), html: icon('settings') });
 
   function openSettings(start = 'themes') {
     const jt = themes();
@@ -349,8 +349,8 @@
       const wrap = h('div', { class: 'settings' });
       if (!jt) { wrap.append(h('p', { class: 'muted' }, 'Themes are unavailable in this browser.')); return wrap; }
       const installed = jt.installedFonts();
-      const reset = h('button', { class: 'linkbtn', type: 'button', onclick: () => { jt.resetFonts(); draw(); } }, 'Reset fonts');
-      const anyFont = () => jt.fontSlots.some((s) => jt.customFont(s.key));
+      const reset = h('button', { class: 'linkbtn', type: 'button', onclick: () => { jt.resetFonts(); draw(); } }, 'Reset fonts & sizes');
+      const anyFont = () => jt.fontSlots.some((s) => jt.customFont(s.key)) || jt.sizes.some((s) => jt.customSize(s.key) != null);
       reset.disabled = !anyFont();
       const scan = h('button', {
         class: 'linkbtn', type: 'button', title: 'Ask the browser for the font families installed on this system',
@@ -365,7 +365,7 @@
           draw();
         },
       }, 'Scan installed fonts');
-      const notice = h('p', { class: 'settings-note' }, fontNotice || 'Fonts apply to every theme. Pick a preset, scan for fonts installed on this system, or type a family name.');
+      const notice = h('p', { class: 'settings-note' }, fontNotice || 'Fonts and sizes apply to every theme. Pick a preset, scan for fonts installed on this system, or type a family name.');
       wrap.append(
         h('div', { class: 'settings-head' }, h('span', {}, 'Fonts'), h('span', { class: 'settings-actions' }, scan, reset)),
         notice);
@@ -377,6 +377,11 @@
         const custom = isSys && !listed;
         const stack = jt.fontStack(chosen, slot.fallback) || '';
         const line = h('span', { style: stack ? 'font-family:' + stack : '' }, 'The quick brown fox jumps over the lazy dog.');
+        const size = jt.sizes.find((s) => s.key === slot.key);
+        if (size) {
+          const sizeValue = jt.customSize(slot.key);
+          if (slot.key === 'text') line.style.fontSize = (sizeValue == null ? size.def : sizeValue) + 'px';
+        }
 
         const options = [h('option', { value: '' }, 'Theme default')];
         options.push(h('optgroup', { label: 'Presets' }, jt.fonts.map((f) => h('option', { value: f.id }, f.label))));
@@ -412,11 +417,31 @@
           line.style.fontFamily = jt.fontStack(select.value, slot.fallback) || '';
           reset.disabled = !anyFont();
         });
+
+        let sizeField = null;
+        if (size) {
+          const override = jt.customSize(slot.key);
+          const input = h('input', {
+            class: 'input size-input', type: 'number', min: size.min, max: size.max, step: size.step,
+            value: override == null ? size.def : override, 'aria-label': size.label, title: size.label + ' (' + size.unit + ')',
+          });
+          const commit = () => {
+            jt.setSizes({ [slot.key]: input.value === '' ? null : input.value });
+            const v = jt.customSize(slot.key);
+            input.value = v == null ? size.def : v;
+            if (slot.key === 'text') line.style.fontSize = (v == null ? size.def : v) + 'px';
+            reset.disabled = !anyFont();
+          };
+          input.addEventListener('change', commit);
+          input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); input.blur(); } });
+          sizeField = h('span', { class: 'size-field' }, input, h('span', { class: 'size-unit' }, size.unit));
+        }
         wrap.append(h('section', { class: 'font-group' },
           h('div', { class: 'font-head' },
             h('span', { class: 'font-name' }, slot.label),
             h('span', { class: 'font-hint' }, slot.hint),
-            select),
+            select,
+            sizeField),
           h('div', { class: 'font-preview' }, line),
           familyInput));
       }
@@ -1563,7 +1588,7 @@
     cmd('font-sans', 'Document font: Sans-serif', () => setFont('sans'), { menuLabel: 'Sans-serif' });
     cmd('font-serif', 'Document font: Serif', () => setFont('serif'), { menuLabel: 'Serif' });
     cmd('theme', 'Toggle light / dark theme', toggleTheme, { icon: 'moon' });
-    cmd('appearance', 'Appearance settings…', openSettings, { icon: 'palette', keys: 'Ctrl+,' });
+    cmd('appearance', 'Appearance settings…', openSettings, { icon: 'settings', keys: 'Ctrl+,' });
     cmd('palette', 'Command palette…', () => palette(), { keys: 'Ctrl+K', icon: 'command' });
     cmd('help', 'Keyboard shortcuts', () => help(), { keys: 'H' });
 

@@ -115,6 +115,12 @@
     { key: 'ui', label: 'Interface', hint: 'Menus, toolbar and chrome', var: '--sans', fallback: 'sans-serif' },
   ];
 
+  const SIZES = [
+    { key: 'text', label: 'Text size', unit: 'px', min: 12, max: 24, step: 1, def: 16, var: '--doc-size' },
+    { key: 'heading', label: 'Heading scale', unit: '%', min: 70, max: 160, step: 5, def: 100, var: '--heading-scale' },
+    { key: 'code', label: 'Code size', unit: 'px', min: 10, max: 22, step: 1, def: 13, var: '--code-size' },
+  ];
+
   /* ------------------------------------------------------------ colors ---- */
   const COLORS = [
     { key: 'bg', label: 'Page background', var: '--bg', group: 'Surfaces' },
@@ -297,6 +303,16 @@
       bg: '#fffbe6', paper: '#fffef7', fg: '#332f18', muted: '#6f6a45', line: '#ebdfae',
       brand: '#6f5a10', accent: '#a87c00', danger: '#a8443c', warning: '#8a6400', codeBg: '#fbf3d6',
     }),
+    L('bluloco-light', 'Bluloco Light', {
+      bg: '#f1f5fa', paper: '#ffffff', fg: '#2f343b', muted: '#667085', line: '#d7e0eb',
+      brand: '#1a6fd4', accent: '#c2571f', danger: '#cf222e', warning: '#9a6700', codeBg: '#edf2f9',
+      tkCom: '#7b8794', tkStr: '#2f7d4f', tkNum: '#b3500f', tkKw: '#a626a4', tkFn: '#1a6fd4', tkKey: '#a06900',
+    }),
+    L('solo-leveling-light', 'Solo Leveling Light', {
+      bg: '#e7f3fb', paper: '#fbfdff', fg: '#0f2333', muted: '#4f6b80', line: '#cce1f0',
+      brand: '#0b7fbf', accent: '#6446d8', danger: '#c7304c', warning: '#8f6400', codeBg: '#f0f8fd',
+      tkCom: '#5f7a8e', tkStr: '#147a55', tkNum: '#8f6400', tkKw: '#7a35c7', tkFn: '#0b7fbf', tkKey: '#9a5a00',
+    }),
 
     /* ----------------------------------------------------------- dark ---- */
     D('midnight', 'Midnight', {
@@ -396,6 +412,16 @@
       bg: '#0b0c0e', paper: '#121417', fg: '#e8eaed', muted: '#9aa0a6', line: '#2a2e33',
       brand: '#8ab4f8', accent: '#e8b661', danger: '#f28b82', warning: '#e8b661', codeBg: '#0e1013',
     }),
+    D('bluloco-dark', 'Bluloco Dark', {
+      bg: '#1e2128', paper: '#252a33', fg: '#d6dde8', muted: '#8b96a8', line: '#39414d',
+      brand: '#3b9eff', accent: '#ff936a', danger: '#f05252', warning: '#f9c440', codeBg: '#1b1f26',
+      tkCom: '#7d8798', tkStr: '#3fc56b', tkNum: '#f9c440', tkKw: '#d272e8', tkFn: '#3b9eff', tkKey: '#f9c440',
+    }),
+    D('solo-leveling-dark', 'Solo Leveling Dark', {
+      bg: '#04070d', paper: '#081120', fg: '#d9f3ff', muted: '#6f8ea8', line: '#17344c',
+      brand: '#25b9ff', accent: '#8b5cff', danger: '#ff4d6d', warning: '#ffcf5c', codeBg: '#060d17',
+      tkCom: '#5f7d96', tkStr: '#4fe3c1', tkNum: '#ffcf5c', tkKw: '#c58cff', tkFn: '#25b9ff', tkKey: '#ffcf5c',
+    }),
   ];
 
   /* ids from the previous catalog that no longer exist */
@@ -439,6 +465,7 @@
       const o = raw ? JSON.parse(raw) : {};
       const colors = o.colors && typeof o.colors === 'object' ? o.colors : {};
       const fonts = o.fonts && typeof o.fonts === 'object' ? o.fonts : {};
+      const sizes = o.sizes && typeof o.sizes === 'object' ? o.sizes : {};
       /* Migrate the single "headings" override from the first release. */
       let migrated = false;
       for (const bag of Object.values(colors)) {
@@ -447,10 +474,10 @@
         delete bag['--heading'];
         migrated = true;
       }
-      if (migrated) lsSet(CUSTOM_STORE, JSON.stringify({ colors, fonts }));
-      return { colors, fonts };
+      if (migrated) lsSet(CUSTOM_STORE, JSON.stringify({ colors, fonts, sizes }));
+      return { colors, fonts, sizes };
     } catch (e) {
-      return { colors: {}, fonts: {} };
+      return { colors: {}, fonts: {}, sizes: {} };
     }
   };
   const custom = loadCustom();
@@ -494,6 +521,14 @@
       const stack = fontStack(custom.fonts[slot.key], slot.fallback);
       if (stack) root.style.setProperty(slot.var, stack);
       else root.style.removeProperty(slot.var);
+    }
+    for (const size of SIZES) {
+      const value = Number(custom.sizes[size.key]);
+      if (Number.isFinite(value) && value > 0) {
+        root.style.setProperty(size.var, size.unit === '%' ? String(value / 100) : value + 'px');
+      } else {
+        root.style.removeProperty(size.var);
+      }
     }
     root.dataset.font = custom.fonts.text === 'serif' || custom.fonts.text === 'book' || custom.fonts.text === 'slab' ? 'serif' : 'sans';
     root.style.colorScheme = t.mode;
@@ -545,6 +580,18 @@
     return custom.fonts;
   }
 
+  function setSizes(patch) {
+    for (const [key, value] of Object.entries(patch)) {
+      const field = SIZES.find((s) => s.key === key);
+      const n = value === null || value === '' ? NaN : Number(value);
+      if (!field || !Number.isFinite(n)) delete custom.sizes[key];
+      else custom.sizes[key] = Math.max(field.min, Math.min(field.max, Math.round(n)));
+    }
+    saveCustom();
+    apply(current.id, { save: false });
+    return custom.sizes;
+  }
+
   function resetColors() {
     delete custom.colors[current.id];
     saveCustom();
@@ -553,6 +600,7 @@
 
   function resetFonts() {
     custom.fonts = {};
+    custom.sizes = {};
     saveCustom();
     apply(current.id, { save: false });
   }
@@ -592,6 +640,9 @@
       return setColors(named);
     },
     setFonts,
+    sizes: SIZES,
+    setSizes,
+    customSize: (key) => (custom.sizes[key] == null ? null : custom.sizes[key]),
     resetColors,
     resetFonts,
     customFont: (key) => custom.fonts[key] || '',
