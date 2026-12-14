@@ -30,6 +30,7 @@ Then smoke-test in a browser: create/open a notebook, edit blocks, Ctrl+S, reloa
 - `public/app.js` — entire browser UI/editor in one IIFE; depends on `window.JotRender`. Routes: `/tree/` dashboard, `/edit/<path>` editor.
 - `public/doc.css` — document/export styles (also inlined into exported HTML); `public/style.css` — app chrome and editor UI only.
 - `public/mermaid.min.js` — vendored Mermaid 12.3.0; do not edit. Upgrade only by replacing it and `mermaid.LICENSE` with the browser-global build (no ESM exports).
+- `public/excalidraw-editor.html`, `public/excalidraw-assets/` — vendored Excalidraw editor bundle (React + Excalidraw, ~20 MB incl. fonts). Do not edit by hand; rebuild with `npm install` then `npm run build:excalidraw` (source in `tools/excalidraw/`). Served by dedicated `/excalidraw-editor` and `/excalidraw-assets/*` routes with their own CSP.
 
 ## Adding a block type
 
@@ -41,7 +42,7 @@ Then smoke-test in a browser: create/open a notebook, edit blocks, Ctrl+S, reloa
 4. `blockHtml()` — plus `toMarkdown()` / `wordCount()` when relevant — in `render.js`.
 5. Styles in `doc.css` (document view/export) and/or `style.css` (editing chrome).
 
-The Insert/Block menus, command palette, conversion commands and inter-block "+" menu derive from `TYPES` automatically. `convertType()` only carries the `source` field, so conversions involving rich text or Mermaid are intentionally lossy.
+The Insert/Block menus, command palette, conversion commands and inter-block "+" menu derive from `TYPES` automatically. `convertType()` only carries the `source` field, so conversions involving rich text or Mermaid are intentionally lossy. Excalidraw is preview-first: `enterEdit()` intercepts it and opens the full-screen iframe editor instead of using `EDITORS`; it saves `{ source: sceneJSON, svg }` back into the block.
 
 ## Invariants and gotchas
 
@@ -49,7 +50,8 @@ The Insert/Block menus, command palette, conversion commands and inter-block "+"
 - Uploaded/pasted media goes through `POST /api/upload` into `<notebook>_assets/`, stored as paths relative to the notebook. Rename/duplicate rewrite references and move/copy that folder (`moveAssets`); keep the `_assets` naming convention.
 - Rich text stores sanitized HTML in `block.html`. The editor maps relative `<img>` paths to `/files/...` via `data-rel`; saved HTML must not contain `data-rel`. Sanitization lives in `render.js` and runs on both save and render.
 - Mermaid blocks store `{ source, svg }`; `svg` is a cache for HTML export and print. In the editor, `blockHtml(..., { live: true })` returns a placeholder and `paintMermaid()` fills it. Undo snapshots deliberately omit `svg`.
-- Exports are server-side: `GET /api/export?format=html|md&path=...`. HTML inlines local images and cached SVG; Markdown is written beside the notebook. `render.js` changes affect both the app and exports.
+- Excalidraw blocks store the scene JSON in `source` and a sanitized SVG preview in `svg`. Unlike Mermaid, undo snapshots keep the SVG (there is no live re-renderer). The editor is a same-origin iframe (`/excalidraw-editor`) that talks to the app via `postMessage`; it always exports a light SVG, which previews invert in dark themes via CSS.
+- Exports are server-side: `GET /api/export?format=html|md&path=...`. HTML inlines local images and cached SVG; Markdown is written beside the notebook (Excalidraw SVGs go to `<notebook>_assets/`). `render.js` changes affect both the app and exports.
 - CSP is strict (`script-src 'self'`, no eval/CDN). New browser assets must live in `public/` **and** be added to the `STATIC` set in `src/server.js`; Mermaid is lazy-loaded that way.
 - Do not weaken server protections: `abs()` confines paths to the served root, mutating requests verify `Origin`, token auth uses an HttpOnly cookie, and exported HTML must stay sanitized.
 - Autosave runs every 15 s; `PUT /api/nb` checks the `base` mtime and returns 409 after external edits. Reuse the existing save/undo helpers instead of adding another persistence path.

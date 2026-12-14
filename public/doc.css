@@ -1,4 +1,7 @@
 /* Theme tokens + styles for rendered document content. Also inlined into HTML exports. */
+/* Diagram text keeps Excalidraw's hand-drawn look in previews and print. */
+@font-face { font-family: "Excalifont"; src: url("/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Cascadia"; src: url("/excalidraw-assets/fonts/Cascadia/CascadiaCode-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 :root {
   --bg: #f6f4f1; --paper: #fffdfb; --fg: #24303a; --muted: #6f7a84;
   --line: #ddd7cf; --line-soft: #eae5de; --hover: #f6f2ee;
@@ -136,6 +139,14 @@ img.broken { min-height: 60px; background: var(--danger-bg); outline: 1px dashed
 .mmd-src { margin: 0; padding: 10px 12px; text-align: left; background: var(--code-bg); border: 1px solid var(--line-soft); border-radius: 5px; overflow-x: auto; font: 12.5px/1.5 var(--mono); }
 .mmd-fallback pre code { font: inherit; }
 
+/* ---- excalidraw ---- */
+.excalidraw { max-width: 100%; overflow-x: auto; text-align: center; }
+.excalidraw svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+/* Diagrams are exported on a light canvas; in a dark document they are
+   inverted with Excalidraw's own dark-theme filter. */
+:root[data-mode="dark"] .excalidraw svg { filter: invert(93%) hue-rotate(180deg); }
+.excalidraw-placeholder { padding: 22px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font: italic 14px var(--sans); text-align: center; }
+
 /* ---- callouts, todo, toc ---- */
 .callout { border-left: 4px solid var(--note); background: color-mix(in srgb, var(--note) 9%, transparent); border-radius: 4px; padding: 10px 16px 12px; }
 .callout.tip { border-color: var(--tip); background: color-mix(in srgb, var(--tip) 9%, transparent); }
@@ -188,6 +199,7 @@ body.export { margin: 0; background: var(--paper); color: var(--fg); font-family
   .mmd svg .edgePath path, .mmd svg .flowchart-link, .mmd svg .messageLine0, .mmd svg .messageLine1 { stroke: #4a5560 !important; }
   .mmd svg marker path, .mmd svg .marker { fill: #4a5560 !important; stroke: #4a5560 !important; }
   .mmd svg .edgeLabel, .mmd svg .edgeLabel rect, .mmd svg .labelBkg { fill: #ffffff !important; background: #ffffff !important; color: #1a2026 !important; }
+  :root[data-mode="dark"] .excalidraw svg { filter: none !important; }
   body.export { background: #fff; }
   .doc { padding: 0; max-width: none; }
 }

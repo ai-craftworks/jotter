@@ -22,6 +22,7 @@ const MIME = {
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.ogv': 'video/ogg', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.opus': 'audio/ogg',
   '.pdf': 'application/pdf', '.zip': 'application/zip',
+  '.woff': 'font/woff', '.woff2': 'font/woff2',
 };
 const mimeOf = (f) => MIME[path.extname(f).toLowerCase()] || 'application/octet-stream';
 
@@ -30,6 +31,14 @@ const CSP = [
   "img-src 'self' data: blob: http: https:", "media-src 'self' data: blob: http: https:",
   "frame-src 'self' https: http: data: blob:", "connect-src 'self'", "font-src 'self' data:",
   "object-src 'none'", "base-uri 'none'", "form-action 'self'",
+].join('; ');
+
+/* The Excalidraw editor runs in a same-origin iframe with its own policy. */
+const EXCALIDRAW_CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:", "media-src 'self' data: blob:", "font-src 'self' data:",
+  "connect-src 'self'", "worker-src 'self' blob:", "frame-src 'none'", "frame-ancestors 'self'",
+  "object-src 'none'", "base-uri 'none'", "form-action 'none'",
 ].join('; ');
 
 class HttpError extends Error {
@@ -298,7 +307,16 @@ function createHandler(opts) {
         const title = path.basename(p, EXT);
         if (q('format') === 'md') {
           const out = path.join(path.dirname(p), title + '.md');
-          await fsp.writeFile(out, R.toMarkdown(nb));
+          const copy = JSON.parse(JSON.stringify(nb));
+          const assets = path.join(path.dirname(p), title + '_assets');
+          for (const b of copy.blocks) {
+            if (b.type !== 'excalidraw' || !b.svg) continue;
+            await fsp.mkdir(assets, { recursive: true });
+            const name = 'excalidraw-' + String(b.id || 'diagram').replace(/[^\w.-]/g, '') + '.svg';
+            await fsp.writeFile(path.join(assets, name), R.sanitizeSvg(b.svg));
+            b.mdPath = title + '_assets/' + name;
+          }
+          await fsp.writeFile(out, R.toMarkdown(copy));
           return json(res, 200, { path: relOf(out) });
         }
         if (q('format') === 'html') {
@@ -344,6 +362,22 @@ function createHandler(opts) {
       const p = url.pathname;
       if (p.startsWith('/api/')) return await api(req, res, url);
       if (p.startsWith('/files/')) return await serveFile(req, res, abs(decodeURIComponent(p.slice(7))));
+      if (p === '/excalidraw-editor') {
+        const html = await fsp.readFile(path.join(PUBLIC, 'excalidraw-editor.html'));
+        return send(res, 200, html, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': EXCALIDRAW_CSP,
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'same-origin',
+          'Cache-Control': 'no-cache',
+        });
+      }
+      if (p.startsWith('/excalidraw-assets/')) {
+        const base = path.join(PUBLIC, 'excalidraw-assets');
+        const file = path.resolve(base, decodeURIComponent(p.slice('/excalidraw-assets/'.length)));
+        if (file !== base && !file.startsWith(base + path.sep)) throw new HttpError(404, 'Not found');
+        return await serveFile(req, res, file);
+      }
       if (p.startsWith('/static/')) {
         const name = decodeURIComponent(p.slice(8));
         if (!STATIC.has(name)) throw new HttpError(404, 'Not found');

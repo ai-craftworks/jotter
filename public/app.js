@@ -74,6 +74,7 @@
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     eraser: '<path d="M20 20H7L3 16a2 2 0 0 1 0-3L13 3a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L10 22"/><path d="M18 13l-5-5"/>',
     flow: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 6h6a3 3 0 0 1 3 3v6"/><path d="M15 13l3 3 3-3"/>',
+    excalidraw: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h3.5a3 3 0 0 1 3 3V14"/>',
     rich: '<path d="M4 6V4h16v2M12 4v16M9 20h6"/><path d="M4 13h5M15 13h5"/>',
     play: '<path d="M8 5.5v13l10-6.5z"/>',
     minus: '<path d="M5 12h14"/>',
@@ -607,6 +608,7 @@
     richtext: { label: 'Rich text', icon: 'rich', desc: 'Basic rich text with pasted images', edit: true },
     code: { label: 'Code', icon: 'code', desc: 'Highlighted code, never executed', edit: true },
     mermaid: { label: 'Mermaid diagram', icon: 'flow', desc: 'A diagram drawn from Mermaid text', edit: true },
+    excalidraw: { label: 'Excalidraw diagram', icon: 'excalidraw', desc: 'Hand-drawn diagram on a freeform canvas', edit: true },
     image: { label: 'Image', icon: 'image', desc: 'Upload, paste or link a picture', edit: true, keepView: true },
     video: { label: 'Video', icon: 'video', desc: 'A video file, or a YouTube / Vimeo link', edit: true, keepView: true },
     audio: { label: 'Audio', icon: 'audio', desc: 'An audio file or link', edit: true, keepView: true },
@@ -623,6 +625,7 @@
     richtext: 'Empty rich text block. Press Enter to write or paste an image.',
     code: 'Empty code block. Press Enter to type or paste code.',
     mermaid: 'Empty diagram. Double-click or press Enter to write Mermaid source.',
+    excalidraw: 'Empty diagram. Double-click or press Enter to open the Excalidraw canvas.',
     image: 'No image yet. Press Enter to add one, or drop a file here.',
     video: 'No video yet. Press Enter to add a file or a YouTube link.',
     audio: 'No audio yet. Press Enter to add a file or link.',
@@ -636,6 +639,7 @@
     richtext: { html: '' },
     code: { source: '', lang: 'text', filename: '' },
     mermaid: { source: 'graph TD\n  A[Idea] --> B[Plan]\n  B --> C[Ship]' },
+    excalidraw: { source: '', svg: '' },
     image: { src: '', alt: '', caption: '', width: 100, align: 'center' },
     video: { src: '', caption: '' },
     audio: { src: '', caption: '' },
@@ -651,6 +655,13 @@
     switch (b.type) {
       case 'markdown': case 'callout': case 'code': case 'html': return !String(b.source || '').trim();
       case 'mermaid': return !String(b.source || '').trim();
+      case 'excalidraw': {
+        if (!String(b.source || '').trim()) return true;
+        try {
+          const scene = JSON.parse(b.source);
+          return !(Array.isArray(scene.elements) && scene.elements.some((el) => !el.isDeleted));
+        } catch (e) { return true; }
+      }
       case 'richtext': return !R.stripTags(b.html) && !/<img\b/i.test(String(b.html || ''));
       case 'image': case 'video': case 'audio': return !b.src;
       case 'embed': return !b.url;
@@ -717,7 +728,7 @@
     const idx = (id = S.sel) => nb.blocks.findIndex((b) => b.id === id);
     const cur = () => nb.blocks[idx()];
     const cellEl = (id) => doc.querySelector('.cell[data-id="' + id + '"]');
-    const snap = () => JSON.stringify(nb.blocks.map((b) => (b.svg ? Object.assign({}, b, { svg: undefined }) : b)));
+    const snap = () => JSON.stringify(nb.blocks.map((b) => (b.svg && b.type !== 'excalidraw' ? Object.assign({}, b, { svg: undefined }) : b)));
 
     function resolveSrc(u) {
       if (!u || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(u)) return u;
@@ -995,6 +1006,7 @@
         h('div', { class: 'gutter', title: T.label, html: icon(T.icon) }),
         h('div', { class: 'cell-main' }, h('div', { class: 'view' }), h('div', { class: 'editor', hidden: true })),
         h('div', { class: 'cell-tools' },
+          b.type === 'excalidraw' ? tool('edit', 'Edit diagram', () => openExcalidraw(b)) : null,
           tool('up', 'Move up', () => moveBlock(-1)), tool('down', 'Move down', () => moveBlock(1)),
           tool('copy', 'Duplicate', duplicateBlock), tool('trash', 'Delete block', deleteBlock)));
       const view = $('.view', el);
@@ -1020,7 +1032,7 @@
       S.editing = null;
       const frag = document.createDocumentFragment();
       nb.blocks.forEach((b, i) => { frag.append(adder(i), blockEl(b)); });
-      frag.append(h('div', { class: 'add-row' }, ['markdown', 'richtext', 'code', 'mermaid', 'image', 'video', 'callout', 'table', 'todo'].map((t) =>
+      frag.append(h('div', { class: 'add-row' }, ['markdown', 'richtext', 'code', 'mermaid', 'excalidraw', 'image', 'video', 'callout', 'table', 'todo'].map((t) =>
         h('button', { class: 'btn', onclick: () => insertAt(nb.blocks.length, t), html: icon(TYPES[t].icon, 14) + ' ' + TYPES[t].label }))));
       doc.replaceChildren(frag);
       selectUI(false); refreshOutline(); stats(); status();
@@ -1087,7 +1099,7 @@
       const scrollY = window.scrollY;
       exitEdit(); checkpoint();
       const b = newBlock(type, { id: old.id });
-      if ('source' in old && 'source' in b) b.source = old.source;
+      if ('source' in old && 'source' in b && old.type !== 'excalidraw' && b.type !== 'excalidraw') b.source = old.source;
       nb.blocks[idx()] = b;
       dirty(); renderAll();
       const el = cellEl(S.sel);
@@ -1132,6 +1144,7 @@
       select(id);
       const b = cur();
       if (!b || !TYPES[b.type].edit) return;
+      if (b.type === 'excalidraw') { openExcalidraw(b); return; }
       if (S.editing === id) return;
       if (S.editing) exitEdit();
       checkpoint();
@@ -1161,6 +1174,75 @@
         el.focus({ preventScroll: true });
       }
       status();
+    }
+
+    /* ---- excalidraw editor ---- */
+    function openExcalidraw(b) {
+      if ($('.excalidraw-overlay')) return;
+      const frame = h('iframe', { class: 'excalidraw-frame', src: '/excalidraw-editor', title: 'Excalidraw diagram editor' });
+      const statusEl = h('span', { class: 'excalidraw-status' }, 'Loading editor…');
+      const saveBtn = h('button', { class: 'btn primary', type: 'button', disabled: true }, 'Save diagram');
+      const cancelBtn = h('button', { class: 'btn', type: 'button' }, 'Cancel');
+      const overlay = h('div', { class: 'overlay excalidraw-overlay' },
+        h('div', { class: 'excalidraw-shell' },
+          h('div', { class: 'excalidraw-head' },
+            h('span', { class: 'excalidraw-title' }, 'Excalidraw diagram'),
+            statusEl, h('span', { class: 'spacer' }), cancelBtn, saveBtn),
+          frame));
+      let ready = false, saving = false;
+      const close = () => {
+        window.removeEventListener('message', onMessage);
+        clearTimeout(timer);
+        overlay.remove();
+        const el = cellEl(b.id);
+        if (el) el.focus({ preventScroll: true });
+      };
+      const onMessage = (event) => {
+        if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+        const msg = event.data || {};
+        if (msg.type === 'jot:excalidraw:ready') {
+          ready = true;
+          statusEl.textContent = '';
+          saveBtn.disabled = false;
+          frame.contentWindow.postMessage({
+            type: 'jot:excalidraw:load',
+            scene: b.source || '',
+            theme: isDark() ? 'dark' : 'light',
+          }, location.origin);
+        } else if (msg.type === 'jot:excalidraw:saved' && typeof msg.scene === 'string') {
+          checkpoint();
+          b.source = msg.scene;
+          b.svg = typeof msg.svg === 'string' ? R.sanitizeSvg(msg.svg) : '';
+          dirty();
+          const el = cellEl(b.id);
+          if (el) renderView(el, b);
+          close();
+          toast('Diagram saved');
+        } else if (msg.type === 'jot:excalidraw:cancelled') {
+          close();
+        } else if (msg.type === 'jot:excalidraw:error') {
+          saving = false;
+          saveBtn.disabled = false;
+          statusEl.textContent = String(msg.message || 'Could not save the diagram.');
+        }
+      };
+      cancelBtn.addEventListener('click', close);
+      saveBtn.addEventListener('click', () => {
+        if (!ready || saving) return;
+        saving = true;
+        saveBtn.disabled = true;
+        statusEl.textContent = 'Preparing preview…';
+        frame.contentWindow.postMessage({ type: 'jot:excalidraw:save' }, location.origin);
+      });
+      overlay.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      });
+      window.addEventListener('message', onMessage);
+      const timer = setTimeout(() => {
+        if (!ready) statusEl.textContent = 'The editor is taking a while to load.';
+      }, 12000);
+      document.body.append(overlay);
+      frame.focus();
     }
 
     /* ---- editors ---- */
