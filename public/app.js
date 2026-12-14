@@ -1843,9 +1843,11 @@
     const saveState = h('span', { class: 'save-state' });
     const frame = h('iframe', { class: 'diagram-frame', src: '/excalidraw-editor', title: 'Excalidraw diagram' });
     let dirty = false, saving = false, ready = false, savedAt = Date.now(), manual = false, saveResolve = null, saveTimer = 0;
-    let revision = 0, savingRevision = 0;
+    let revision = 0, savingRevision = 0, pendingSave = null, loadTimer = 0;
     const status = () => {
-      saveState.textContent = saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved ' + ago(savedAt);
+      const text = !ready ? 'Loading editor…' : saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved ' + ago(savedAt);
+      saveState.textContent = text;
+      saveState.title = text;
       saveState.classList.toggle('unsaved', dirty && !saving);
     };
     status();
@@ -1854,6 +1856,7 @@
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
       saving = false; manual = false;
       const done = saveResolve; saveResolve = null;
+      pendingSave = null;
       status();
       if (message) toast(message, 'error');
       if (done) done();
@@ -1863,12 +1866,14 @@
       let data;
       try { data = JSON.parse(sceneJson); } catch (e) { fail('The editor returned an unreadable diagram.'); return; }
       let retried = false;
+      let savedOk = false;
       for (;;) {
         try {
           const r = await api('/api/diagram?path=' + encodeURIComponent(path) + '&base=' + mtime, { method: 'PUT', json: data });
           mtime = r.mtime; savedAt = Date.now();
           if (revision === rev) dirty = false;
           if (isManual) toast('Saved');
+          savedOk = true;
           break;
         } catch (e) {
           if (e.status === 409 && !retried) {
@@ -1882,19 +1887,23 @@
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
       saving = false; manual = false;
       const done = saveResolve; saveResolve = null;
+      pendingSave = null;
       status();
       if (done) done();
+      if (savedOk && dirty) setTimeout(() => { if (dirty && !saving && ready) requestSave(false); }, 1500);
     }
 
     function requestSave(isManual) {
-      if (!ready || saving) return Promise.resolve();
+      if (!ready) return Promise.resolve();
+      if (saving) return pendingSave || Promise.resolve();
       saving = true; manual = !!isManual; savingRevision = revision; status();
-      return new Promise((resolve) => {
+      pendingSave = new Promise((resolve) => {
         saveResolve = resolve;
         frame.contentWindow.postMessage({ type: 'jot:excalidraw:save' }, location.origin);
         if (saveTimer) clearTimeout(saveTimer);
         saveTimer = setTimeout(() => { if (saving) fail('Could not read the diagram from the editor.'); }, 20000);
       });
+      return pendingSave;
     }
 
     const onMessage = (event) => {
@@ -1902,6 +1911,8 @@
       const msg = event.data || {};
       if (msg.type === 'jot:excalidraw:ready') {
         ready = true;
+        clearTimeout(loadTimer);
+        saveBtn.disabled = false;
         frame.contentWindow.postMessage({ type: 'jot:excalidraw:load', scene: JSON.stringify(diagram), mode: 'file' }, location.origin);
         status();
       } else if (msg.type === 'jot:excalidraw:dirty') {
@@ -1920,11 +1931,14 @@
     const rename = async () => {
       const n = await promptText('Rename diagram', base, 'Rename');
       if (!n || n === base) return;
-      if (dirty) { await requestSave(true); if (dirty) return; }
+      if (saving || dirty) {
+        await requestSave(true);
+        if (dirty) { toast('Save the diagram before renaming it.', 'error'); return; }
+      }
       try { const r = await api('/api/rename', { json: { path, name: n } }); location.replace('/diagram/' + enc(r.path)); } catch (e) { toast(e.message, 'error'); }
     };
 
-    const saveBtn = h('button', { class: 'btn primary', type: 'button', title: 'Save (Ctrl+S)', onclick: () => requestSave(true) }, 'Save');
+    const saveBtn = h('button', { class: 'btn primary', type: 'button', title: 'Save (Ctrl+S)', disabled: true, onclick: () => requestSave(true) }, 'Save');
     root.replaceChildren(
       h('div', { class: 'chrome' }, h('div', { class: 'topbar' },
         h('a', { class: 'brand', href: '/tree/' + enc(dir), title: 'Back to files' }, logo(), 'Jotter'),
@@ -1932,12 +1946,20 @@
         saveState, h('span', { class: 'spacer' }), saveBtn, settingsBtn(), themeBtn())),
       h('main', { class: 'diagram-page' }, frame));
 
+    loadTimer = setTimeout(() => {
+      if (!ready) {
+        saveState.textContent = 'Editor did not load';
+        toast('The diagram editor did not load. Reload the page to try again.', 'error');
+      }
+    }, 15000);
+
     document.addEventListener('keydown', (e) => {
+      if ($('.overlay')) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); requestSave(true); }
     });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && dirty) requestSave(false); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && dirty && !$('.overlay')) requestSave(false); });
     window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-    setInterval(() => { if (dirty && !saving && ready) requestSave(false); }, 15000);
+    setInterval(() => { if (!$('.overlay') && dirty && !saving && ready) requestSave(false); }, 15000);
   }
 
   /* ================================================================ boot */

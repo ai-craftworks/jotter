@@ -138,6 +138,7 @@ function createHandler(opts) {
     if (!p.endsWith(EXT)) throw new HttpError(400, 'Not a Jotter notebook (.jot)');
     let txt;
     try { txt = await fsp.readFile(p, 'utf8'); } catch (e) { throw new HttpError(404, 'Notebook not found'); }
+    if (txt.charCodeAt(0) === 0xfeff) txt = txt.slice(1);
     if (!txt.trim()) return blankNotebook(path.basename(p, EXT));
     try { return normalize(JSON.parse(txt)); } catch (e) {
       if (e instanceof HttpError) throw e;
@@ -158,13 +159,20 @@ function createHandler(opts) {
     if (!p.endsWith(DEXT)) throw new HttpError(400, 'Not an Excalidraw diagram (.excalidraw)');
     let txt;
     try { txt = await fsp.readFile(p, 'utf8'); } catch (e) { throw new HttpError(404, 'Diagram not found'); }
+    if (txt.charCodeAt(0) === 0xfeff) txt = txt.slice(1);
     if (!txt.trim()) return blankDiagram();
     let data;
     try { data = JSON.parse(txt); } catch (e) { throw new HttpError(422, 'This file is not valid JSON, so it cannot be opened as a diagram.'); }
     if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.elements)) {
       throw new HttpError(422, 'This file is not an Excalidraw diagram.');
     }
-    return data;
+    if (!data.elements.every((el) => el && typeof el === 'object' && !Array.isArray(el))) {
+      throw new HttpError(422, 'This Excalidraw diagram has invalid elements.');
+    }
+    return Object.assign({}, data, {
+      files: data.files && typeof data.files === 'object' && !Array.isArray(data.files) ? data.files : {},
+      appState: data.appState && typeof data.appState === 'object' && !Array.isArray(data.appState) ? data.appState : {},
+    });
   }
 
   function inlineAsset(baseDir, u) {
@@ -326,7 +334,8 @@ function createHandler(opts) {
         if (!p.endsWith(DEXT)) throw new HttpError(400, 'Not an Excalidraw diagram (.excalidraw)');
         const base = parseFloat(q('base'));
         const st = await fsp.stat(p).catch(() => null);
-        if (st && base && st.mtimeMs > base + 5) return json(res, 409, { error: 'This diagram was changed on disk after you opened it.', mtime: st.mtimeMs });
+        if (!st || !st.isFile()) throw new HttpError(404, 'Diagram not found');
+        if (base && st.mtimeMs > base + 5) return json(res, 409, { error: 'This diagram was changed on disk after you opened it.', mtime: st.mtimeMs });
         const body = await readJson(req);
         if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.elements)) {
           throw new HttpError(422, 'This is not an Excalidraw diagram.');

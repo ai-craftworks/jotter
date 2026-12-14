@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Excalidraw, exportToSvg, serializeAsJSON } from '@excalidraw/excalidraw';
+import { Excalidraw, exportToSvg, getSceneVersion, serializeAsJSON } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
 
 /* Excalidraw resolves its font files relative to window.EXCALIDRAW_ASSET_PATH.
@@ -42,18 +42,23 @@ function DiagramEditor() {
   const handlerRef = useRef(null);
   const modeRef = useRef('block');
   const userActedRef = useRef(false);
-  const lastDirtyRef = useRef(0);
+  const baselineRef = useRef(0);
   const [initialData, setInitialData] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     const save = async () => {
+      setError('');
       const api = apiRef.current;
-      if (!api) return;
+      if (!api) {
+        post({ type: 'jot:excalidraw:error', message: 'The editor is still loading. Try again in a moment.' });
+        return;
+      }
       try {
         const elements = api.getSceneElements().filter((el) => !el.isDeleted);
         const files = api.getFiles();
         const appState = api.getAppState();
+        baselineRef.current = getSceneVersion(elements);
         const payload = modeRef.current === 'file'
           ? serializeAsJSON(elements, appState, files, 'local')
           : JSON.stringify({
@@ -94,6 +99,7 @@ function DiagramEditor() {
       if (data.type === 'jot:excalidraw:load') {
         modeRef.current = data.mode === 'file' ? 'file' : 'block';
         const scene = parseScene(data.scene);
+        baselineRef.current = getSceneVersion(scene ? scene.elements : []);
         setInitialData(scene || { elements: [], files: {}, appState: { viewBackgroundColor: '#ffffff' } });
       } else if (data.type === 'jot:excalidraw:save') {
         save();
@@ -132,6 +138,15 @@ function DiagramEditor() {
     },
   };
 
+  useEffect(() => {
+    if (!initialData) return undefined;
+    const timer = setTimeout(() => {
+      if (!apiRef.current) return;
+      baselineRef.current = getSceneVersion(apiRef.current.getSceneElements());
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [initialData]);
+
   return React.createElement(
     'div',
     {
@@ -146,10 +161,11 @@ function DiagramEditor() {
         theme: 'light',
         autoFocus: true,
         langCode: 'en',
-        onChange: () => {
-          if (!userActedRef.current) return;
-          if (Date.now() - lastDirtyRef.current < 500) return;
-          lastDirtyRef.current = Date.now();
+        onChange: (elements) => {
+          if (!Array.isArray(elements)) return;
+          const version = getSceneVersion(elements);
+          if (!userActedRef.current) { baselineRef.current = version; return; }
+          if (version === baselineRef.current) return;
           post({ type: 'jot:excalidraw:dirty' });
         },
         UIOptions: uiOptions,

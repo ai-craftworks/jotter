@@ -130,6 +130,17 @@ kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line)
 .diagram-app { height: 100vh; display: flex; flex-direction: column; }
 .diagram-page { flex: 1; min-height: 0; padding: 12px 16px 14px; }
 .diagram-frame { display: block; width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: var(--shadow); }
+.diagram-app .nbname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diagram-app .save-state { white-space: nowrap; }
+@media (max-width: 680px) {
+  .diagram-app .topbar { flex-wrap: wrap; row-gap: 4px; padding: 6px 10px; }
+  .diagram-app .topbar .spacer { display: none; }
+  .diagram-app .nbname { flex: 1 1 30%; text-align: left; }
+  .diagram-app .save-state { order: 9; flex: 1 1 100%; padding: 0 2px; background: none; font-size: 11.5px; }
+}
+@media (max-width: 420px) {
+  .diagram-app .brand { font-size: 0; gap: 0; }
+}
 .workspace { display: flex; align-items: flex-start; gap: 0; }
 #outline { width: 260px; flex: none; position: sticky; top: 134px; height: calc(100vh - 134px - 30px); overflow: auto; background: color-mix(in srgb, var(--paper) 82%, transparent); border-right: 1px solid var(--line-soft); padding: 14px 0; backdrop-filter: blur(6px); }
 .outline-title { font-weight: 700; padding: 4px 18px 10px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
