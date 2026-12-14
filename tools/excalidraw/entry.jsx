@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Excalidraw, exportToSvg } from '@excalidraw/excalidraw';
+import { Excalidraw, exportToSvg, serializeAsJSON } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
 
 /* Excalidraw resolves its font files relative to window.EXCALIDRAW_ASSET_PATH.
@@ -16,10 +16,21 @@ function parseScene(raw) {
   try {
     const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (!data || typeof data !== 'object' || !Array.isArray(data.elements)) return null;
+    const state = data.appState && typeof data.appState === 'object' ? data.appState : {};
+    const num = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+    const zoom = state.zoom && typeof state.zoom === 'object' && Number.isFinite(Number(state.zoom.value))
+      ? { value: Number(state.zoom.value) }
+      : undefined;
     return {
       elements: data.elements,
       files: data.files && typeof data.files === 'object' ? data.files : {},
-      appState: { viewBackgroundColor: (data.appState && data.appState.viewBackgroundColor) || '#ffffff' },
+      appState: {
+        viewBackgroundColor: state.viewBackgroundColor || '#ffffff',
+        gridSize: state.gridSize == null ? null : state.gridSize,
+        scrollX: num(state.scrollX, 0),
+        scrollY: num(state.scrollY, 0),
+        ...(zoom ? { zoom } : {}),
+      },
     };
   } catch (e) {
     return null;
@@ -29,6 +40,9 @@ function parseScene(raw) {
 function DiagramEditor() {
   const apiRef = useRef(null);
   const handlerRef = useRef(null);
+  const modeRef = useRef('block');
+  const userActedRef = useRef(false);
+  const lastDirtyRef = useRef(0);
   const [initialData, setInitialData] = useState(null);
   const [error, setError] = useState('');
 
@@ -40,13 +54,15 @@ function DiagramEditor() {
         const elements = api.getSceneElements().filter((el) => !el.isDeleted);
         const files = api.getFiles();
         const appState = api.getAppState();
-        const payload = {
-          elements,
-          files,
-          appState: { viewBackgroundColor: appState.viewBackgroundColor || '#ffffff' },
-        };
+        const payload = modeRef.current === 'file'
+          ? serializeAsJSON(elements, appState, files, 'local')
+          : JSON.stringify({
+            elements,
+            files,
+            appState: { viewBackgroundColor: appState.viewBackgroundColor || '#ffffff' },
+          });
         let svg = '';
-        if (elements.length) {
+        if (modeRef.current !== 'file' && elements.length) {
           const node = await exportToSvg({
             elements,
             files,
@@ -60,7 +76,7 @@ function DiagramEditor() {
           });
           svg = node.outerHTML;
         }
-        post({ type: 'jot:excalidraw:saved', scene: JSON.stringify(payload), svg });
+        post({ type: 'jot:excalidraw:saved', scene: payload, svg });
       } catch (e) {
         const message = 'Could not save the diagram: ' + (e && e.message ? e.message : e);
         setError(message);
@@ -76,6 +92,7 @@ function DiagramEditor() {
       if (event.origin !== PARENT_ORIGIN || event.source !== window.parent) return;
       const data = event.data || {};
       if (data.type === 'jot:excalidraw:load') {
+        modeRef.current = data.mode === 'file' ? 'file' : 'block';
         const scene = parseScene(data.scene);
         setInitialData(scene || { elements: [], files: {}, appState: { viewBackgroundColor: '#ffffff' } });
       } else if (data.type === 'jot:excalidraw:save') {
@@ -86,8 +103,20 @@ function DiagramEditor() {
     };
 
     window.addEventListener('message', onMessage);
+    const onKey = (e) => {
+      userActedRef.current = true;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key).toLowerCase() === 's') {
+        e.preventDefault();
+        e.stopPropagation();
+        post({ type: 'jot:excalidraw:request-save' });
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
     post({ type: 'jot:excalidraw:ready' });
-    return () => window.removeEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      window.removeEventListener('keydown', onKey, true);
+    };
   }, []);
 
   const uiOptions = {
@@ -105,7 +134,11 @@ function DiagramEditor() {
 
   return React.createElement(
     'div',
-    { className: 'jot-excalidraw-root' },
+    {
+      className: 'jot-excalidraw-root',
+      onPointerDownCapture: () => { userActedRef.current = true; },
+      onKeyDownCapture: () => { userActedRef.current = true; },
+    },
     initialData
       ? React.createElement(Excalidraw, {
         excalidrawAPI: (api) => { apiRef.current = api; },
@@ -113,6 +146,12 @@ function DiagramEditor() {
         theme: 'light',
         autoFocus: true,
         langCode: 'en',
+        onChange: () => {
+          if (!userActedRef.current) return;
+          if (Date.now() - lastDirtyRef.current < 500) return;
+          lastDirtyRef.current = Date.now();
+          post({ type: 'jot:excalidraw:dirty' });
+        },
         UIOptions: uiOptions,
       })
       : React.createElement('div', { className: 'jot-excalidraw-loading' }, 'Loading diagram…'),

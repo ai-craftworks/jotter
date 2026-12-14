@@ -9,6 +9,7 @@ const R = require('../public/render.js');
 const VERSION = require('../package.json').version;
 
 const EXT = '.jot';
+const DEXT = '.excalidraw';
 const PUBLIC = path.join(__dirname, '..', 'public');
 const STATIC = new Set(['render.js', 'themes.js', 'app.js', 'style.css', 'doc.css', 'mermaid.min.js']);
 const LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
@@ -16,6 +17,7 @@ const LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.jot': 'application/json; charset=utf-8',
+  '.excalidraw': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/plain; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
   '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.bmp': 'image/bmp',
@@ -143,6 +145,28 @@ function createHandler(opts) {
     }
   }
 
+  const blankDiagram = () => ({
+    type: 'excalidraw',
+    version: 2,
+    source: 'jotter',
+    elements: [],
+    appState: { viewBackgroundColor: '#ffffff', gridSize: null },
+    files: {},
+  });
+
+  async function readDiagram(p) {
+    if (!p.endsWith(DEXT)) throw new HttpError(400, 'Not an Excalidraw diagram (.excalidraw)');
+    let txt;
+    try { txt = await fsp.readFile(p, 'utf8'); } catch (e) { throw new HttpError(404, 'Diagram not found'); }
+    if (!txt.trim()) return blankDiagram();
+    let data;
+    try { data = JSON.parse(txt); } catch (e) { throw new HttpError(422, 'This file is not valid JSON, so it cannot be opened as a diagram.'); }
+    if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.elements)) {
+      throw new HttpError(422, 'This file is not an Excalidraw diagram.');
+    }
+    return data;
+  }
+
   function inlineAsset(baseDir, u) {
     if (!u || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(u)) return u;
     let rel;
@@ -202,7 +226,7 @@ function createHandler(opts) {
           if (name.endsWith('_assets') && set.has(name.slice(0, -7) + EXT)) continue;
           const s = await fsp.stat(path.join(dir, name)).catch(() => null);
           if (!s) continue;
-          items.push({ name, type: s.isDirectory() ? 'dir' : 'file', kind: name.endsWith(EXT) ? 'notebook' : 'file', size: s.size, mtime: s.mtimeMs });
+          items.push({ name, type: s.isDirectory() ? 'dir' : 'file', kind: name.endsWith(EXT) ? 'notebook' : name.endsWith(DEXT) ? 'diagram' : 'file', size: s.size, mtime: s.mtimeMs });
         }
         return json(res, 200, { path: relOf(dir), items });
       }
@@ -213,6 +237,12 @@ function createHandler(opts) {
         if (b.type === 'folder') {
           const target = await uniquePath(dir, cleanName(b.name) || 'New folder');
           await fsp.mkdir(target);
+          return json(res, 200, { path: relOf(target) });
+        }
+        if (b.type === 'diagram') {
+          const stem = (cleanName(b.name) || 'Untitled diagram').replace(/\.excalidraw$/i, '');
+          const target = await uniquePath(dir, stem, DEXT);
+          await fsp.writeFile(target, JSON.stringify(blankDiagram(), null, 1));
           return json(res, 200, { path: relOf(target) });
         }
         const stem = (cleanName(b.name) || 'Untitled').replace(/\.jot$/i, '');
@@ -228,6 +258,7 @@ function createHandler(opts) {
         if (!name) throw new HttpError(400, 'Enter a name.');
         let to = path.join(path.dirname(from), name);
         if (from.endsWith(EXT) && !to.endsWith(EXT)) to += EXT;
+        if (from.endsWith(DEXT) && !to.endsWith(DEXT)) to += DEXT;
         abs(relOf(to));
         if (to !== from && (await exists(to))) throw new HttpError(409, 'Something with that name already exists.');
         await fsp.rename(from, to);
@@ -278,6 +309,34 @@ function createHandler(opts) {
         const nb = normalize(await readJson(req));
         const tmp = p + '.tmp-' + process.pid;
         await fsp.writeFile(tmp, JSON.stringify(nb, null, 1));
+        await fsp.rename(tmp, p);
+        const st2 = await fsp.stat(p);
+        return json(res, 200, { mtime: st2.mtimeMs });
+      }
+
+      case 'GET /api/diagram': {
+        const p = abs(q('path'));
+        const diagram = await readDiagram(p);
+        const st = await fsp.stat(p).catch(() => null);
+        return json(res, 200, { diagram, mtime: st ? st.mtimeMs : 0 });
+      }
+
+      case 'PUT /api/diagram': {
+        const p = abs(q('path'));
+        if (!p.endsWith(DEXT)) throw new HttpError(400, 'Not an Excalidraw diagram (.excalidraw)');
+        const base = parseFloat(q('base'));
+        const st = await fsp.stat(p).catch(() => null);
+        if (st && base && st.mtimeMs > base + 5) return json(res, 409, { error: 'This diagram was changed on disk after you opened it.', mtime: st.mtimeMs });
+        const body = await readJson(req);
+        if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.elements)) {
+          throw new HttpError(422, 'This is not an Excalidraw diagram.');
+        }
+        const out = Object.assign({}, body, { type: 'excalidraw', version: 2, source: body.source || 'jotter' });
+        out.elements = body.elements.filter((el) => el && typeof el === 'object' && !Array.isArray(el));
+        out.files = body.files && typeof body.files === 'object' && !Array.isArray(body.files) ? body.files : {};
+        out.appState = body.appState && typeof body.appState === 'object' && !Array.isArray(body.appState) ? body.appState : {};
+        const tmp = p + '.tmp-' + process.pid;
+        await fsp.writeFile(tmp, JSON.stringify(out, null, 1));
         await fsp.rename(tmp, p);
         const st2 = await fsp.stat(p);
         return json(res, 200, { mtime: st2.mtimeMs });
@@ -389,7 +448,7 @@ function createHandler(opts) {
         return send(res, 200, await fsp.readFile(file), { 'Content-Type': mimeOf(name), 'Cache-Control': 'no-cache', ETag: etag });
       }
       if (p === '/') { res.writeHead(302, { Location: '/tree/' }); return res.end(); }
-      if (p === '/tree' || p.startsWith('/tree/') || p.startsWith('/edit/')) {
+      if (p === '/tree' || p.startsWith('/tree/') || p.startsWith('/edit/') || p.startsWith('/diagram/')) {
         return send(res, 200, indexHtml, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
       }
       throw new HttpError(404, 'Not found');

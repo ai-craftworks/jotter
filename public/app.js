@@ -529,7 +529,7 @@
       if (!rows.length) {
         list.append(h('div', { class: 'empty' },
           h('h3', {}, query ? 'No matches' : 'This folder is empty'),
-          h('p', {}, query ? 'Try a different search.' : 'Create a notebook, or drop files here to upload them.')));
+          h('p', {}, query ? 'Try a different search.' : 'Create a notebook or diagram, or drop files here to upload them.')));
         return;
       }
       rows.forEach((it) => list.append(row(it)));
@@ -538,18 +538,20 @@
     function row(it) {
       const p = join(dir, it.name);
       const nb = it.kind === 'notebook';
-      const href = it.type === 'dir' ? '/tree/' + enc(p) : nb ? '/edit/' + enc(p) : '/files/' + enc(p);
-      const name = h('a', { class: 'f-name ' + (it.type === 'dir' ? 'dir' : nb ? 'nb' : ''), href, target: it.type === 'dir' ? null : '_blank', rel: 'noopener' },
-        h('span', { html: icon(it.type === 'dir' ? 'folder' : nb ? 'notebook' : 'file', 18) }),
-        h('span', { class: 'n' }, nb ? stem(it.name) : it.name, nb ? h('span', { class: 'ext' }, '.jot') : null));
+      const diag = it.kind === 'diagram';
+      const href = it.type === 'dir' ? '/tree/' + enc(p) : nb ? '/edit/' + enc(p) : diag ? '/diagram/' + enc(p) : '/files/' + enc(p);
+      const label = nb || diag ? stem(it.name) : it.name;
+      const name = h('a', { class: 'f-name ' + (it.type === 'dir' ? 'dir' : nb ? 'nb' : diag ? 'diag' : ''), href, target: it.type === 'dir' ? null : '_blank', rel: 'noopener' },
+        h('span', { html: icon(it.type === 'dir' ? 'folder' : nb ? 'notebook' : diag ? 'excalidraw' : 'file', 18) }),
+        h('span', { class: 'n' }, label, nb || diag ? h('span', { class: 'ext' }, it.name.slice(it.name.lastIndexOf('.'))) : null));
       const act = (ic, title, fn) => h('button', { class: 'tbtn', title, 'aria-label': title, onclick: fn, html: icon(ic) });
       return h('div', { class: 'f-row' }, name,
         h('span', { class: 'f-meta when' }, ago(it.mtime)),
         h('span', { class: 'f-meta size' }, it.type === 'dir' ? '' : fmtSize(it.size)),
         h('div', { class: 'f-actions' },
           act('edit', 'Rename', async () => {
-            const n = await promptText('Rename', nb ? stem(it.name) : it.name, 'Rename');
-            if (!n || n === (nb ? stem(it.name) : it.name)) return;
+            const n = await promptText('Rename', nb || diag ? stem(it.name) : it.name, 'Rename');
+            if (!n || n === (nb || diag ? stem(it.name) : it.name)) return;
             try { await api('/api/rename', { json: { path: p, name: n } }); load(); } catch (e) { toast(e.message, 'error'); }
           }),
           it.type === 'file' ? act('copy', 'Duplicate', async () => { try { await api('/api/duplicate', { json: { path: p } }); load(); } catch (e) { toast(e.message, 'error'); } }) : null,
@@ -563,6 +565,11 @@
 
     async function newNotebook() {
       try { const r = await api('/api/new', { json: { dir, type: 'notebook' } }); location.href = '/edit/' + enc(r.path); } catch (e) { toast(e.message, 'error'); }
+    }
+    async function newDiagram() {
+      const n = await promptText('New diagram', 'Untitled diagram', 'Create');
+      if (!n) return;
+      try { const r = await api('/api/new', { json: { dir, type: 'diagram', name: n } }); location.href = '/diagram/' + enc(r.path); } catch (e) { toast(e.message, 'error'); }
     }
     async function newFolder() {
       const n = await promptText('New folder', 'New folder', 'Create');
@@ -580,6 +587,7 @@
 
     const newBtn = h('button', { class: 'btn primary', onclick: () => showMenu(newBtn, [
       { label: 'Notebook', icon: 'notebook', onClick: newNotebook },
+      { label: 'Diagram', icon: 'excalidraw', onClick: newDiagram },
       { label: 'Folder', icon: 'folder', onClick: newFolder },
     ]), html: icon('plus') + ' New' });
     const search = h('input', { class: 'input', type: 'search', placeholder: 'Filter files', 'aria-label': 'Filter files', oninput: () => { query = search.value; draw(); } });
@@ -1220,6 +1228,8 @@
           toast('Diagram saved');
         } else if (msg.type === 'jot:excalidraw:cancelled') {
           close();
+        } else if (msg.type === 'jot:excalidraw:request-save') {
+          startSave();
         } else if (msg.type === 'jot:excalidraw:error') {
           saving = false;
           saveBtn.disabled = false;
@@ -1227,13 +1237,14 @@
         }
       };
       cancelBtn.addEventListener('click', close);
-      saveBtn.addEventListener('click', () => {
+      const startSave = () => {
         if (!ready || saving) return;
         saving = true;
         saveBtn.disabled = true;
         statusEl.textContent = 'Preparing preview…';
         frame.contentWindow.postMessage({ type: 'jot:excalidraw:save' }, location.origin);
-      });
+      };
+      saveBtn.addEventListener('click', startSave);
       overlay.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
       });
@@ -1813,6 +1824,122 @@
     const first = cellEl(S.sel); if (first) first.focus({ preventScroll: true });
   }
 
+  /* ============================================================== diagram */
+  async function Diagram(path) {
+    const root = $('#app');
+    const dir = dirname(path), fileName = basename(path), base = stem(fileName);
+    document.title = base + ' · Jotter';
+    let diagram, mtime = 0;
+    try {
+      const r = await api('/api/diagram?path=' + encodeURIComponent(path));
+      diagram = r.diagram; mtime = r.mtime;
+    } catch (e) {
+      root.replaceChildren(h('div', { class: 'err-page' }, h('h2', {}, 'Cannot open this diagram'), h('p', { class: 'muted' }, e.message),
+        h('a', { class: 'btn', href: '/tree/' + enc(dir) }, 'Back to files')));
+      return;
+    }
+
+    root.className = 'diagram-app';
+    const saveState = h('span', { class: 'save-state' });
+    const frame = h('iframe', { class: 'diagram-frame', src: '/excalidraw-editor', title: 'Excalidraw diagram' });
+    let dirty = false, saving = false, ready = false, savedAt = Date.now(), manual = false, saveResolve = null, saveTimer = 0;
+    let revision = 0, savingRevision = 0;
+    const status = () => {
+      saveState.textContent = saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved ' + ago(savedAt);
+      saveState.classList.toggle('unsaved', dirty && !saving);
+    };
+    status();
+
+    function fail(message) {
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+      saving = false; manual = false;
+      const done = saveResolve; saveResolve = null;
+      status();
+      if (message) toast(message, 'error');
+      if (done) done();
+    }
+
+    async function writeScene(sceneJson, isManual, rev) {
+      let data;
+      try { data = JSON.parse(sceneJson); } catch (e) { fail('The editor returned an unreadable diagram.'); return; }
+      let retried = false;
+      for (;;) {
+        try {
+          const r = await api('/api/diagram?path=' + encodeURIComponent(path) + '&base=' + mtime, { method: 'PUT', json: data });
+          mtime = r.mtime; savedAt = Date.now();
+          if (revision === rev) dirty = false;
+          if (isManual) toast('Saved');
+          break;
+        } catch (e) {
+          if (e.status === 409 && !retried) {
+            const ok = await confirmBox('Diagram changed on disk', 'Another program saved this diagram after you opened it. Overwrite it with what you see here?', 'Overwrite', true);
+            if (ok) { mtime = e.data.mtime; retried = true; continue; }
+          }
+          toast('Could not save: ' + e.message, 'error');
+          break;
+        }
+      }
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+      saving = false; manual = false;
+      const done = saveResolve; saveResolve = null;
+      status();
+      if (done) done();
+    }
+
+    function requestSave(isManual) {
+      if (!ready || saving) return Promise.resolve();
+      saving = true; manual = !!isManual; savingRevision = revision; status();
+      return new Promise((resolve) => {
+        saveResolve = resolve;
+        frame.contentWindow.postMessage({ type: 'jot:excalidraw:save' }, location.origin);
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => { if (saving) fail('Could not read the diagram from the editor.'); }, 20000);
+      });
+    }
+
+    const onMessage = (event) => {
+      if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+      const msg = event.data || {};
+      if (msg.type === 'jot:excalidraw:ready') {
+        ready = true;
+        frame.contentWindow.postMessage({ type: 'jot:excalidraw:load', scene: JSON.stringify(diagram), mode: 'file' }, location.origin);
+        status();
+      } else if (msg.type === 'jot:excalidraw:dirty') {
+        revision++;
+        if (!dirty) { dirty = true; status(); }
+      } else if (msg.type === 'jot:excalidraw:saved' && typeof msg.scene === 'string') {
+        writeScene(msg.scene, manual, savingRevision);
+      } else if (msg.type === 'jot:excalidraw:request-save') {
+        requestSave(true);
+      } else if (msg.type === 'jot:excalidraw:error') {
+        fail(msg.message || 'Could not save the diagram.');
+      }
+    };
+    window.addEventListener('message', onMessage);
+
+    const rename = async () => {
+      const n = await promptText('Rename diagram', base, 'Rename');
+      if (!n || n === base) return;
+      if (dirty) { await requestSave(true); if (dirty) return; }
+      try { const r = await api('/api/rename', { json: { path, name: n } }); location.replace('/diagram/' + enc(r.path)); } catch (e) { toast(e.message, 'error'); }
+    };
+
+    const saveBtn = h('button', { class: 'btn primary', type: 'button', title: 'Save (Ctrl+S)', onclick: () => requestSave(true) }, 'Save');
+    root.replaceChildren(
+      h('div', { class: 'chrome' }, h('div', { class: 'topbar' },
+        h('a', { class: 'brand', href: '/tree/' + enc(dir), title: 'Back to files' }, logo(), 'Jotter'),
+        h('button', { class: 'nbname', title: 'Rename diagram', onclick: rename }, base, h('span', { class: 'ext' }, '.excalidraw')),
+        saveState, h('span', { class: 'spacer' }), saveBtn, settingsBtn(), themeBtn())),
+      h('main', { class: 'diagram-page' }, frame));
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); requestSave(true); }
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && dirty) requestSave(false); });
+    window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+    setInterval(() => { if (dirty && !saving && ready) requestSave(false); }, 15000);
+  }
+
   /* ================================================================ boot */
   async function boot() {
     applyPrefs();
@@ -1823,6 +1950,7 @@
     let p = location.pathname;
     try { p = decodeURIComponent(p); } catch (e) { /* keep raw */ }
     if (p.startsWith('/edit/')) await Editor(p.slice(6));
+    else if (p.startsWith('/diagram/')) await Diagram(p.slice(9));
     else await Dashboard(p.replace(/^\/tree\/?/, '').replace(/\/+$/, ''));
   }
   boot();

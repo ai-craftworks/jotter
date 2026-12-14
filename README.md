@@ -24,6 +24,8 @@ Mermaid diagrams are rendered locally by the bundled `public/mermaid.min.js` (Me
 
 Excalidraw diagrams open a full freeform canvas: double-click an empty or existing diagram (or press Enter / use the pencil button) to draw, then **Save diagram**. The scene is stored in the notebook and a cached SVG is used for previews, HTML export, print and Markdown export (which writes the SVG into `<notebook>_assets/`). The Excalidraw editor is bundled locally in `public/excalidraw-assets`, so drawing works fully offline; maintainers can rebuild it with `npm install` and `npm run build:excalidraw` after upgrading the dev dependencies.
 
+Diagrams can also stand on their own: choose **New → Diagram** in the file browser. A standalone diagram is saved as a native `<name>.excalidraw` file next to your notebooks, opens in a full-window Excalidraw editor, autosaves every 15 seconds, and saves with Ctrl+S or the Save button. Standalone diagrams can be renamed, duplicated, downloaded and moved to the trash like any other file.
+
 Uploaded or pasted media is stored in `<notebook>_assets/` next to the notebook and follows it on rename, duplicate and delete.
 
 ## Appearance
@@ -42,6 +44,6 @@ Esc = command mode, Enter = edit. A/B insert above/below, DD delete, C/X/V copy/
 
 ## Files and export
 
-- Notebooks are plain JSON `.jot` files. Autosave every 15 seconds.
+- Notebooks are plain JSON `.jot` files; standalone diagrams are native `.excalidraw` JSON files. Both autosave every 15 seconds.
 - Export: self-contained HTML (images and diagrams inlined), Markdown (saved beside the notebook, with Excalidraw SVGs written to `<notebook>_assets/`), or Print / Save as PDF.
 - Deleting moves items to a hidden `.jotter-trash/` folder in the served directory.
