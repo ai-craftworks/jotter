@@ -1,6 +1,6 @@
 # Jotter
 
-A Jupyter-style notebook for writing documents and notes. Same feel as Jupyter (file browser, cells, command/edit modes), but no kernels and no code execution. Zero dependencies; needs Node 18+.
+A Jupyter-style notebook for writing documents and notes. Same feel as Jupyter (file browser, cells, command/edit modes), but no kernels and no code execution. No runtime dependencies; needs Node 18+. The bundled Excalidraw editor adds a development-only build step.
 
 ## Install and run
 
@@ -16,11 +16,15 @@ The terminal prints a link with an access token (like Jupyter). Only that link c
 
 ## Blocks
 
-Markdown, Rich text (basic formatting with pasted images), Code (highlighted, never run), Mermaid diagram, Image, Video (file, YouTube, Vimeo), Audio, Callout, To-do list, Table, HTML (sandboxed, no scripts), Embed (web page or PDF), Contents (auto table of contents), Divider.
+Markdown, Rich text (basic formatting with pasted images), Code (highlighted, never run), Mermaid diagram, Excalidraw diagram, Image, Video (file, YouTube, Vimeo), Audio, Callout, To-do list, Table, HTML (sandboxed, no scripts), Embed (web page or PDF), Contents (auto table of contents), Divider.
 
 Rich text supports bold, italic, underline, strikethrough, lists, links and images. Paste a screenshot or drag an image into the block and it is uploaded for you.
 
 Mermaid diagrams are rendered locally by the bundled `public/mermaid.min.js` (Mermaid 12.3.0, MIT licence in `public/mermaid.LICENSE`); no network access is needed. Diagrams show a rendered preview by default, like Markdown: double-click a diagram (or press Enter on it) to edit the source, then press Shift+Enter, Ctrl+Enter or click **Run** to render it; Shift+click a rendered diagram to render it again. Diagrams are cached as SVG so HTML export and print work offline, and Markdown export writes a readable fenced `mermaid` code block.
+
+Excalidraw diagrams open a full freeform canvas: double-click an empty or existing diagram (or press Enter / use the pencil button) to draw, then **Save diagram**. The scene is stored in the notebook and a cached SVG is used for previews, HTML export, print and Markdown export (which writes the SVG into `<notebook>_assets/`). The Excalidraw editor is bundled locally in `public/excalidraw-assets`, so drawing works fully offline; maintainers can rebuild it with `npm install` and `npm run build:excalidraw` after upgrading the dev dependencies.
+
+Diagrams can also stand on their own: choose **New → Diagram** in the file browser. A standalone diagram is saved as a native `<name>.excalidraw` file next to your notebooks, opens in a full-window Excalidraw editor, autosaves every 15 seconds, and saves with Ctrl+S or the Save button. Standalone diagrams can be renamed, duplicated, downloaded and moved to the trash like any other file.
 
 Uploaded or pasted media is stored in `<notebook>_assets/` next to the notebook and follows it on rename, duplicate and delete.
 
@@ -32,7 +36,7 @@ Open **Appearance** from the settings icon in the top bar, the View menu, or Ctr
 - **Colors** — override individual colors for the current theme: page and document backgrounds, body and muted text, headings **H1 through H6 individually**, bold text, links, blockquotes, code and inline-code backgrounds, table headers, borders, highlights, selection and the accent colors. Every theme keeps its own overrides; the undo button beside a color restores the theme value.
 - **Fonts** — pick separate font stacks for text, headings, code and the interface, and set the text size, heading scale and code size independently. Choose a preset, **scan for the font families installed on your system** (Chrome/Edge ask for permission once), or type any family name under “Custom font family…”. Fonts and sizes apply to every theme, need no download, and "Reset fonts & sizes" restores the defaults.
 
-Mermaid diagrams keep Mermaid's own light/dark styling rather than the Jotter palette, so diagrams look the same as before regardless of the selected theme.
+Mermaid diagrams keep Mermaid's own light/dark styling rather than the Jotter palette, so diagrams look the same as before regardless of the selected theme. Excalidraw previews use a light canvas and are inverted automatically in dark themes.
 
 ## Keys
 
@@ -40,6 +44,6 @@ Esc = command mode, Enter = edit. A/B insert above/below, DD delete, C/X/V copy/
 
 ## Files and export
 
-- Notebooks are plain JSON `.jot` files. Autosave every 15 seconds.
-- Export: self-contained HTML (images inlined), Markdown (saved beside the notebook), or Print / Save as PDF.
+- Notebooks are plain JSON `.jot` files; standalone diagrams are native `.excalidraw` JSON files. Both autosave every 15 seconds.
+- Export: self-contained HTML (images and diagrams inlined), Markdown (saved beside the notebook, with Excalidraw SVGs written to `<notebook>_assets/`), or Print / Save as PDF.
 - Deleting moves items to a hidden `.jotter-trash/` folder in the served directory.

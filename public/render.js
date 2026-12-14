@@ -151,6 +151,7 @@
       .replace(/<script[\s\S]*?<\/script\s*>/gi, '')
       .replace(/<script\b[^>]*\/?>/gi, '')
       .replace(/([\s/])on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '$1')
+      .replace(/\sfilter=(?:"invert\(93%\) hue-rotate\(180deg\)"|'invert\(93%\) hue-rotate\(180deg\)')/gi, '')
       .replace(/((?:xlink:)?href\s*=\s*)(?:"javascript:[^"]*"|'javascript:[^']*'|javascript:[^\s>]+)/gi, '$1"#"');
   }
 
@@ -412,6 +413,19 @@
         if (ctx.live) return '<div class="mmd"><div class="mmd-status">Rendering diagram…</div></div>';
         return '<div class="mmd mmd-fallback"><pre><code class="language-mermaid">' + esc(b.source || '') + '</code></pre></div>';
       }
+      case 'excalidraw': {
+        const cached = sanitizeSvg(b.svg);
+        if (cached) return '<div class="excalidraw">' + cached + '</div>';
+        let hasScene = false;
+        try {
+          const scene = JSON.parse(b.source || '');
+          hasScene = Array.isArray(scene.elements) && scene.elements.some((el) => !el.isDeleted);
+        } catch (e) { hasScene = false; }
+        const hint = ctx.live
+          ? (hasScene ? 'Open this diagram to render its preview.' : 'Double-click or press Enter to draw this diagram.')
+          : (hasScene ? 'Excalidraw diagram' : 'Empty Excalidraw diagram');
+        return '<div class="excalidraw excalidraw-empty"><div class="excalidraw-placeholder">' + hint + '</div></div>';
+      }
       case 'code': {
         const lang = b.lang && b.lang !== 'text' ? b.lang : '';
         const head = b.filename || lang ? '<div class="code-head"><span class="fname">' + esc(b.filename || '') + '</span><span class="lang">' + esc(lang) + '</span></div>' : '';
@@ -498,6 +512,11 @@
             const f = src.includes('```') ? '~~~~' : '```';
             out.push(f + 'mermaid\n' + src + '\n' + f);
           }
+          break;
+        }
+        case 'excalidraw': {
+          if (b.mdPath) out.push('![Excalidraw diagram](' + mdUrl(b.mdPath) + ')');
+          else if (String(b.source || '').trim()) out.push('*Excalidraw diagram — open the notebook in Jotter to edit it.*');
           break;
         }
         case 'code': {
