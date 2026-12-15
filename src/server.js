@@ -39,7 +39,8 @@ const CSP = [
 const EXCALIDRAW_CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:", "media-src 'self' data: blob:", "font-src 'self' data:",
-  "connect-src 'self'", "worker-src 'self' blob:", "frame-src 'none'", "frame-ancestors 'self'",
+  "connect-src 'self' https://excalidraw.com https://*.excalidraw.com https://raw.githubusercontent.com",
+  "worker-src 'self' blob:", "frame-src 'none'", "frame-ancestors 'self'",
   "object-src 'none'", "base-uri 'none'", "form-action 'none'",
 ].join('; ');
 
