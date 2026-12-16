@@ -94,6 +94,7 @@
     edit: '<path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     printer: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
     refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',
+    close: '<path d="M18 6L6 18M6 6l12 12"/>',
   };
   const icon = (n, size = 16) => '<svg class="ico" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
   const logo = (s = 24) => h('span', { html: '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="3" fill="var(--brand)"/><path d="M8 8h8M8 12h8M8 16h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>' });
@@ -539,19 +540,21 @@
       const p = join(dir, it.name);
       const nb = it.kind === 'notebook';
       const diag = it.kind === 'diagram';
-      const href = it.type === 'dir' ? '/tree/' + enc(p) : nb ? '/edit/' + enc(p) : diag ? '/diagram/' + enc(p) : '/files/' + enc(p);
-      const label = nb || diag ? stem(it.name) : it.name;
-      const name = h('a', { class: 'f-name ' + (it.type === 'dir' ? 'dir' : nb ? 'nb' : diag ? 'diag' : ''), href, target: it.type === 'dir' ? null : '_blank', rel: 'noopener' },
-        h('span', { html: icon(it.type === 'dir' ? 'folder' : nb ? 'notebook' : diag ? 'excalidraw' : 'file', 18) }),
-        h('span', { class: 'n' }, label, nb || diag ? h('span', { class: 'ext' }, it.name.slice(it.name.lastIndexOf('.'))) : null));
+      const mmd = it.kind === 'mermaid';
+      const special = nb || diag || mmd;
+      const href = it.type === 'dir' ? '/tree/' + enc(p) : nb ? '/edit/' + enc(p) : diag ? '/diagram/' + enc(p) : mmd ? '/mermaid/' + enc(p) : '/files/' + enc(p);
+      const label = special ? stem(it.name) : it.name;
+      const name = h('a', { class: 'f-name ' + (it.type === 'dir' ? 'dir' : nb ? 'nb' : diag || mmd ? 'diag' : ''), href, target: it.type === 'dir' ? null : '_blank', rel: 'noopener' },
+        h('span', { html: icon(it.type === 'dir' ? 'folder' : nb ? 'notebook' : diag ? 'excalidraw' : mmd ? 'flow' : 'file', 18) }),
+        h('span', { class: 'n' }, label, special ? h('span', { class: 'ext' }, it.name.slice(it.name.lastIndexOf('.'))) : null));
       const act = (ic, title, fn) => h('button', { class: 'tbtn', title, 'aria-label': title, onclick: fn, html: icon(ic) });
       return h('div', { class: 'f-row' }, name,
         h('span', { class: 'f-meta when' }, ago(it.mtime)),
         h('span', { class: 'f-meta size' }, it.type === 'dir' ? '' : fmtSize(it.size)),
         h('div', { class: 'f-actions' },
           act('edit', 'Rename', async () => {
-            const n = await promptText('Rename', nb || diag ? stem(it.name) : it.name, 'Rename');
-            if (!n || n === (nb || diag ? stem(it.name) : it.name)) return;
+            const n = await promptText('Rename', special ? stem(it.name) : it.name, 'Rename');
+            if (!n || n === (special ? stem(it.name) : it.name)) return;
             try { await api('/api/rename', { json: { path: p, name: n } }); load(); } catch (e) { toast(e.message, 'error'); }
           }),
           it.type === 'file' ? act('copy', 'Duplicate', async () => { try { await api('/api/duplicate', { json: { path: p } }); load(); } catch (e) { toast(e.message, 'error'); } }) : null,
@@ -571,6 +574,11 @@
       if (!n) return;
       try { const r = await api('/api/new', { json: { dir, type: 'diagram', name: n } }); location.href = '/diagram/' + enc(r.path); } catch (e) { toast(e.message, 'error'); }
     }
+    async function newMermaid() {
+      const n = await promptText('New Mermaid diagram', 'Untitled diagram', 'Create');
+      if (!n) return;
+      try { const r = await api('/api/new', { json: { dir, type: 'mermaid', name: n } }); location.href = '/mermaid/' + enc(r.path); } catch (e) { toast(e.message, 'error'); }
+    }
     async function newFolder() {
       const n = await promptText('New folder', 'New folder', 'Create');
       if (!n) return;
@@ -588,6 +596,7 @@
     const newBtn = h('button', { class: 'btn primary', onclick: () => showMenu(newBtn, [
       { label: 'Notebook', icon: 'notebook', onClick: newNotebook },
       { label: 'Diagram', icon: 'excalidraw', onClick: newDiagram },
+      { label: 'Mermaid Diagram', icon: 'flow', onClick: newMermaid },
       { label: 'Folder', icon: 'folder', onClick: newFolder },
     ]), html: icon('plus') + ' New' });
     const search = h('input', { class: 'input', type: 'search', placeholder: 'Filter files', 'aria-label': 'Filter files', oninput: () => { query = search.value; draw(); } });
@@ -1962,6 +1971,461 @@
     setInterval(() => { if (!$('.overlay') && dirty && !saving && ready) requestSave(false); }, 15000);
   }
 
+  /* ======================================================= mermaid diagram */
+  async function MermaidPage(path) {
+    const root = $('#app');
+    const dir = dirname(path), fileName = basename(path), base = stem(fileName);
+    const extLabel = fileName.slice(fileName.lastIndexOf('.'));
+    document.title = base + ' · Jotter';
+    let source = '', mtime = 0;
+    try {
+      const r = await api('/api/mermaid?path=' + encodeURIComponent(path));
+      source = String(r.source || '');
+      mtime = r.mtime;
+    } catch (e) {
+      root.replaceChildren(h('div', { class: 'err-page' }, h('h2', {}, 'Cannot open this diagram'), h('p', { class: 'muted' }, e.message),
+        h('a', { class: 'btn', href: '/tree/' + enc(dir) }, 'Back to files')));
+      return;
+    }
+
+    root.className = 'mmd-app';
+    const saveState = h('span', { class: 'save-state' });
+    const stage = h('div', { class: 'mmd-stage' });
+    const emptyEl = h('div', { class: 'mmd-empty', hidden: true });
+    const canvasErrorEl = h('div', { class: 'mmd-canvas-error', role: 'alert', hidden: true });
+    const zoomPct = h('button', { class: 'mmd-zoom-pct', type: 'button', title: 'Reset zoom to 100%' }, '100%');
+    const zoomOutBtn = h('button', { type: 'button', title: 'Zoom out', 'aria-label': 'Zoom out' }, '−');
+    const zoomInBtn = h('button', { type: 'button', title: 'Zoom in', 'aria-label': 'Zoom in' }, '+');
+    const fitBtn = h('button', { class: 'mmd-fit-btn', type: 'button', title: 'Fit diagram to view' }, 'Fit');
+    const canvas = h('div', { class: 'mmd-canvas', tabindex: '0', 'aria-label': 'Mermaid diagram canvas' },
+      stage, emptyEl, canvasErrorEl,
+      h('div', { class: 'mmd-viewtools' }, zoomOutBtn, zoomPct, zoomInBtn, fitBtn),
+      h('div', { class: 'mmd-canvas-hint' }, 'Drag to pan · Scroll to zoom'));
+
+    const panelMsg = h('div', { class: 'mmd-panel-msg', role: 'status' });
+    const ta = h('textarea', {
+      class: 'ta mmd-code', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off',
+      'aria-label': 'Mermaid source', placeholder: 'graph TD\n  A[Start] --> B[Finish]',
+    });
+    ta.value = source;
+    const renderBtn = h('button', { class: 'btn primary', type: 'button', html: icon('play', 14) + ' Render' });
+    const collapseBtn = h('button', { class: 'tbtn', type: 'button', title: 'Collapse code panel', 'aria-label': 'Collapse code panel', html: icon('close', 15) });
+    const panel = h('aside', { class: 'mmd-panel', hidden: true, 'aria-label': 'Mermaid code panel' },
+      h('div', { class: 'mmd-panel-head' },
+        h('span', { class: 'mmd-panel-title', html: icon('code', 15) + ' Mermaid code' }),
+        collapseBtn),
+      ta,
+      panelMsg,
+      h('div', { class: 'mmd-panel-foot' },
+        h('span', { class: 'mmd-hint' }, 'Ctrl+Enter renders'),
+        renderBtn));
+
+    const codeBtn = h('button', { class: 'btn mmd-codebtn', type: 'button', title: 'Show or hide the Mermaid code panel', 'aria-pressed': 'false', html: icon('code', 14) + ' Code' });
+    const exportPngBtn = h('button', { class: 'btn', type: 'button', title: 'Export diagram as PNG image', disabled: true, html: icon('download', 14) + ' Export PNG' });
+    const exportSvgBtn = h('button', { class: 'btn', type: 'button', title: 'Export diagram as SVG image', disabled: true, html: icon('download', 14) + ' Export SVG' });
+    const saveBtn = h('button', { class: 'btn primary', type: 'button', title: 'Save (Ctrl+S)' }, 'Save');
+
+    let dirty = false, saving = false, savedAt = Date.now(), revision = 0, queuedSave = false, savingManual = false, savePromise = null;
+    let autosaveTimer = 0, renderTimer = 0, renderSeq = 0;
+    let currentSvg = null;
+    const view = { x: 0, y: 0, scale: 1 };
+    let userMoved = false;
+    let lastThemeMode = document.documentElement.dataset.mode || (isDark() ? 'dark' : 'light');
+    let mmdConfigMode = '';
+    let panelOpen = false;
+
+    function configureMermaid(m) {
+      const mode = document.documentElement.dataset.mode || (isDark() ? 'dark' : 'light');
+      if (mmdConfigMode === mode) return;
+      m.initialize(Object.assign({}, mmdConfig(), { htmlLabels: false }));
+      mmdConfigMode = mode;
+    }
+
+    const status = () => {
+      const text = saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved ' + ago(savedAt);
+      saveState.textContent = text;
+      saveState.title = text;
+      saveState.classList.toggle('unsaved', dirty && !saving);
+    };
+    status();
+
+    function setPanelMsg(text, error) {
+      panelMsg.textContent = text || '';
+      panelMsg.classList.toggle('error', !!error);
+    }
+    function setCanvasEmpty(text) {
+      emptyEl.textContent = text || '';
+      emptyEl.hidden = !text;
+    }
+    function setCanvasError(text) {
+      canvasErrorEl.textContent = text || '';
+      canvasErrorEl.hidden = !text;
+    }
+    const mermaidErrorText = (e) => {
+      const raw = (e && (e.str || e.message)) || 'Could not render this diagram.';
+      const clean = String(raw).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      return (clean || 'Could not render this diagram.').slice(0, 1200);
+    };
+
+    function readSvgSize(svg) {
+      let w = 0, h = 0;
+      const vb = String(svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+      if (vb.length === 4 && vb.every(Number.isFinite) && vb[2] > 0 && vb[3] > 0) { w = vb[2]; h = vb[3]; }
+      if (!w || !h) {
+        const aw = parseFloat(svg.getAttribute('width')), ah = parseFloat(svg.getAttribute('height'));
+        if (Number.isFinite(aw) && aw > 0) w = aw;
+        if (Number.isFinite(ah) && ah > 0) h = ah;
+      }
+      if ((!w || !h) && typeof svg.getBBox === 'function') {
+        try { const bb = svg.getBBox(); if (!w && bb.width > 0) w = bb.width; if (!h && bb.height > 0) h = bb.height; } catch (e) { /* not laid out */ }
+      }
+      if (!w || !h) {
+        const r = svg.getBoundingClientRect();
+        if (!w && r.width > 0) w = r.width;
+        if (!h && r.height > 0) h = r.height;
+      }
+      return { w: w || 640, h: h || 400 };
+    }
+
+    function applyView() {
+      stage.style.transform = 'translate(' + view.x + 'px, ' + view.y + 'px) scale(' + view.scale + ')';
+      zoomPct.textContent = Math.round(view.scale * 100) + '%';
+    }
+
+    function fitView() {
+      if (!currentSvg) return;
+      const cw = canvas.clientWidth, ch = canvas.clientHeight;
+      if (!cw || !ch) return;
+      const { w, h } = readSvgSize(currentSvg);
+      const pad = Math.min(48, Math.max(12, Math.min(cw, ch) * 0.08));
+      const availW = Math.max(1, cw - pad * 2), availH = Math.max(1, ch - pad * 2);
+      const next = Math.max(0.05, Math.min(1, availW / w, availH / h));
+      view.scale = next;
+      view.x = (cw - w * next) / 2;
+      view.y = (ch - h * next) / 2;
+      userMoved = false;
+      applyView();
+    }
+
+    function zoomAt(px, py, nextScale) {
+      const next = Math.max(0.05, Math.min(16, nextScale));
+      if (!Number.isFinite(next) || next === view.scale) return;
+      const ratio = next / view.scale;
+      view.x = px - (px - view.x) * ratio;
+      view.y = py - (py - view.y) * ratio;
+      view.scale = next;
+      userMoved = true;
+      applyView();
+    }
+    const zoomBy = (factor) => zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, view.scale * factor);
+
+    function togglePanel(force) {
+      panelOpen = typeof force === 'boolean' ? force : !panelOpen;
+      panel.hidden = !panelOpen;
+      codeBtn.classList.toggle('on', panelOpen);
+      codeBtn.setAttribute('aria-pressed', String(panelOpen));
+      if (panelOpen) requestAnimationFrame(() => ta.focus());
+      requestAnimationFrame(() => { if (!userMoved) fitView(); });
+    }
+
+    function makeExportSvg(withBackground) {
+      if (!currentSvg) return null;
+      const { w, h } = readSvgSize(currentSvg);
+      const clone = currentSvg.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('width', String(w));
+      clone.setAttribute('height', String(h));
+      if (!clone.getAttribute('viewBox')) clone.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      clone.style.maxWidth = 'none';
+      clone.style.width = w + 'px';
+      clone.style.height = h + 'px';
+      if (withBackground) {
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('x', '0');
+        rect.setAttribute('y', '0');
+        rect.setAttribute('width', String(w));
+        rect.setAttribute('height', String(h));
+        rect.setAttribute('fill', isDark() ? '#1b2127' : '#ffffff');
+        clone.insertBefore(rect, clone.firstChild);
+      }
+      return { svg: clone, w, h };
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = h('a', { href: url, download: filename });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    function exportSvgImage() {
+      const info = makeExportSvg(true);
+      if (!info) return;
+      const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(info.svg);
+      downloadBlob(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }), base + '.svg');
+      toast('Exported ' + base + '.svg');
+    }
+
+    async function exportPngImage() {
+      const info = makeExportSvg(false);
+      if (!info) return;
+      const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(info.svg);
+      const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
+      try {
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('Could not load the diagram for export.'));
+          img.src = url;
+        });
+        const scale = Math.max(0.05, Math.min(2, 8192 / info.w, 8192 / info.h));
+        const cw = Math.max(1, Math.round(info.w * scale));
+        const ch = Math.max(1, Math.round(info.h * scale));
+        const cv = document.createElement('canvas');
+        cv.width = cw;
+        cv.height = ch;
+        const ctx = cv.getContext('2d');
+        if (!ctx) throw new Error('Canvas is unavailable.');
+        ctx.fillStyle = isDark() ? '#1b2127' : '#ffffff';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(img, 0, 0, cw, ch);
+        const png = await new Promise((resolve, reject) => cv.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not create the PNG image.'))), 'image/png'));
+        downloadBlob(png, base + '.png');
+        toast('Exported ' + base + '.png');
+      } catch (e) {
+        toast('Could not export PNG: ' + (e && e.message ? e.message : e), 'error');
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    async function renderDiagram(opts) {
+      opts = opts || {};
+      const seq = ++renderSeq;
+      const text = String(source || '').trim();
+      if (!text) {
+        currentSvg = null;
+        stage.replaceChildren();
+        exportPngBtn.disabled = true;
+        exportSvgBtn.disabled = true;
+        setCanvasEmpty('Empty diagram. Open Code and write Mermaid source.');
+        setCanvasError('');
+        setPanelMsg('', false);
+        return;
+      }
+      if (!currentSvg) setCanvasEmpty('Rendering diagram…');
+      setPanelMsg('Rendering…', false);
+      try {
+        const m = await loadMermaid();
+        if (seq !== renderSeq) return;
+        configureMermaid(m);
+        const rendered = await m.render('mmd-page-' + Date.now() + '-' + seq, String(source || ''));
+        if (seq !== renderSeq) return;
+        const clean = R.sanitizeSvg(rendered.svg);
+        const tpl = document.createElement('template');
+        tpl.innerHTML = clean.trim();
+        const svg = tpl.content.querySelector('svg');
+        if (!svg) throw new Error('Mermaid did not return a diagram.');
+        const dims = readSvgSize(svg);
+        if (!svg.getAttribute('viewBox')) svg.setAttribute('viewBox', '0 0 ' + dims.w + ' ' + dims.h);
+        svg.setAttribute('width', String(dims.w));
+        svg.setAttribute('height', String(dims.h));
+        svg.style.maxWidth = 'none';
+        svg.style.width = dims.w + 'px';
+        svg.style.height = dims.h + 'px';
+        svg.style.display = 'block';
+        stage.replaceChildren(svg);
+        currentSvg = svg;
+        setCanvasEmpty('');
+        setCanvasError('');
+        setPanelMsg('Rendered', false);
+        exportPngBtn.disabled = false;
+        exportSvgBtn.disabled = false;
+        if (opts.fit !== false) fitView();
+        else applyView();
+      } catch (e) {
+        if (seq !== renderSeq) return;
+        const msg = mermaidErrorText(e);
+        setCanvasError(msg);
+        setPanelMsg(msg, true);
+        if (!currentSvg) {
+          setCanvasEmpty('Could not render this diagram. Open Code to fix the source.');
+          exportPngBtn.disabled = true;
+          exportSvgBtn.disabled = true;
+        }
+      }
+    }
+
+    function renderNow() {
+      clearTimeout(renderTimer);
+      renderDiagram();
+    }
+    function scheduleRender() {
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(() => renderDiagram(), 450);
+    }
+
+    function markDirty() {
+      dirty = true;
+      revision++;
+      status();
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(() => save(false), 1000);
+    }
+
+    function save(manual) {
+      if (manual) savingManual = true;
+      if (saving) {
+        if (dirty) queuedSave = true;
+        return savePromise || Promise.resolve();
+      }
+      if (!dirty && !manual) return Promise.resolve();
+      saving = true;
+      queuedSave = false;
+      status();
+      savePromise = (async () => {
+        let retried = false, savedOk = false;
+        for (;;) {
+          const rev = revision;
+          const text = source;
+          try {
+            const r = await api('/api/mermaid?path=' + encodeURIComponent(path) + '&base=' + mtime, { method: 'PUT', json: { source: text } });
+            mtime = r.mtime;
+            savedAt = Date.now();
+            if (revision === rev) dirty = false;
+            savedOk = true;
+            if (savingManual) toast('Saved');
+            break;
+          } catch (e) {
+            if (e.status === 409 && !retried) {
+              const ok = await confirmBox('Diagram changed on disk', 'Another program saved this diagram after you opened it. Overwrite it with what you see here?', 'Overwrite', true);
+              if (ok) { mtime = e.data.mtime; retried = true; continue; }
+            }
+            toast('Could not save: ' + e.message, 'error');
+            break;
+          }
+        }
+        savingManual = false;
+        saving = false;
+        status();
+        if (savedOk && (dirty || queuedSave)) await save(false);
+      })();
+      return savePromise;
+    }
+
+    async function rename() {
+      const n = await promptText('Rename diagram', base, 'Rename');
+      if (!n || n === base) return;
+      if (saving || dirty) {
+        await save(true);
+        if (dirty) { toast('Save the diagram before renaming it.', 'error'); return; }
+      }
+      try { const r = await api('/api/rename', { json: { path, name: n } }); location.replace('/mermaid/' + enc(r.path)); } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function onTheme() {
+      const mode = document.documentElement.dataset.mode || (isDark() ? 'dark' : 'light');
+      if (mode === lastThemeMode) return;
+      lastThemeMode = mode;
+      mmdConfigMode = '';
+      renderDiagram({ fit: !userMoved });
+    }
+    document.addEventListener('jot:theme', onTheme);
+
+    ta.addEventListener('input', () => {
+      source = ta.value;
+      markDirty();
+      setPanelMsg('Source changed. Rendering…', false);
+      scheduleRender();
+    });
+    ta.addEventListener('keydown', (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (e.key === 'Tab' && !mod && !e.altKey) { e.preventDefault(); indentSel(ta, e.shiftKey); return; }
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        renderNow();
+        save(false);
+      }
+    });
+    renderBtn.addEventListener('click', () => { renderNow(); save(false); });
+    collapseBtn.addEventListener('click', () => togglePanel(false));
+    codeBtn.addEventListener('click', () => togglePanel());
+    saveBtn.addEventListener('click', () => save(true));
+    exportPngBtn.addEventListener('click', () => exportPngImage());
+    exportSvgBtn.addEventListener('click', () => exportSvgImage());
+
+    zoomOutBtn.addEventListener('click', () => zoomBy(1 / 1.25));
+    zoomInBtn.addEventListener('click', () => zoomBy(1.25));
+    zoomPct.addEventListener('click', () => zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1));
+    fitBtn.addEventListener('click', fitView);
+
+    canvas.addEventListener('wheel', (e) => {
+      if (e.target.closest('.mmd-viewtools')) return;
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left, py = e.clientY - rect.top;
+      const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+      const factor = Math.exp(-delta * 0.0015);
+      zoomAt(px, py, view.scale * factor);
+    }, { passive: false });
+
+    let pan = null;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest('.mmd-viewtools, button, a, input, textarea')) return;
+      pan = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y };
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      canvas.classList.add('panning');
+      e.preventDefault();
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!pan || e.pointerId !== pan.id) return;
+      view.x = pan.ox + (e.clientX - pan.sx);
+      view.y = pan.oy + (e.clientY - pan.sy);
+      userMoved = true;
+      applyView();
+    });
+    const endPan = (e) => {
+      if (pan && e && e.pointerId !== pan.id) return;
+      pan = null;
+      canvas.classList.remove('panning');
+    };
+    canvas.addEventListener('pointerup', endPan);
+    canvas.addEventListener('pointercancel', endPan);
+    window.addEventListener('resize', () => { if (!userMoved) fitView(); });
+
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => { if (!userMoved && currentSvg) fitView(); });
+      ro.observe(canvas);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || $('.overlay')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(true); return; }
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'enter') { e.preventDefault(); renderNow(); save(false); return; }
+      if (e.key === 'Escape' && panelOpen) { e.preventDefault(); togglePanel(false); }
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && dirty) save(false); });
+    window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+    setInterval(() => { if (dirty && !saving) save(false); }, 15000);
+
+    root.replaceChildren(
+      h('div', { class: 'chrome' },
+        h('div', { class: 'topbar' },
+          h('a', { class: 'brand', href: '/tree/' + enc(dir), title: 'Back to files' }, logo(), 'Jotter'),
+          h('button', { class: 'nbname', title: 'Rename diagram', onclick: rename }, base, h('span', { class: 'ext' }, extLabel)),
+          saveState, h('span', { class: 'spacer' }),
+          codeBtn, exportPngBtn, exportSvgBtn, saveBtn, settingsBtn(), themeBtn())),
+      h('main', { class: 'mmd-page' }, panel, canvas));
+
+    setPanelMsg('Write Mermaid source, then render.', false);
+    renderDiagram();
+  }
+
   /* ================================================================ boot */
   async function boot() {
     applyPrefs();
@@ -1973,6 +2437,7 @@
     try { p = decodeURIComponent(p); } catch (e) { /* keep raw */ }
     if (p.startsWith('/edit/')) await Editor(p.slice(6));
     else if (p.startsWith('/diagram/')) await Diagram(p.slice(9));
+    else if (p.startsWith('/mermaid/')) await MermaidPage(p.slice(9));
     else await Dashboard(p.replace(/^\/tree\/?/, '').replace(/\/+$/, ''));
   }
   boot();
