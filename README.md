@@ -2,6 +2,8 @@
 
 A Jupyter-style notebook for writing documents and notes. Same feel as Jupyter (file browser, cells, command/edit modes), but no kernels and no code execution. No runtime dependencies; needs Node 18+. The bundled Excalidraw editor adds a development-only build step.
 
+Everything runs locally and offline: the editors, Mermaid renderer, fonts, themes, syntax highlighting and PNG/SVG export are all served from this folder with no CDN or internet access needed. Only external content you explicitly add (web links, embedded pages, YouTube/Vimeo media) and Excalidraw's optional online library catalog need internet; imported Excalidraw libraries are stored in the browser and keep working offline.
+
 ## Install and run
 
     cd jotter
@@ -26,6 +28,8 @@ Excalidraw diagrams open a full freeform canvas: double-click an empty or existi
 
 Diagrams can also stand on their own: choose **New → Diagram** in the file browser. A standalone diagram is saved as a native `<name>.excalidraw` file next to your notebooks, opens in a full-window Excalidraw editor, autosaves every 15 seconds, and saves with Ctrl+S or the Save button. Standalone diagrams can be renamed, duplicated, downloaded and moved to the trash like any other file.
 
+Mermaid diagrams can be standalone files too: choose **New → Mermaid Diagram** to create a `<name>.mermaid` file with its own pannable, zoomable infinite canvas. The code panel stays collapsed on the left by default; open it with **Code**, edit the Mermaid source, and render automatically, with Ctrl+Enter, or with **Render**. Diagrams autosave and can be exported as **PNG** or **SVG** images from the top bar. Rendering and image export run entirely in the browser using the local Mermaid bundle and system fonts, with no network requests. Standalone Mermaid files can be renamed, duplicated, downloaded and moved to the trash like any other file.
+
 Uploaded or pasted media is stored in `<notebook>_assets/` next to the notebook and follows it on rename, duplicate and delete.
 
 ## Appearance
@@ -44,6 +48,6 @@ Esc = command mode, Enter = edit. A/B insert above/below, DD delete, C/X/V copy/
 
 ## Files and export
 
-- Notebooks are plain JSON `.jot` files; standalone diagrams are native `.excalidraw` JSON files. Both autosave every 15 seconds.
+- Notebooks are plain JSON `.jot` files; standalone Excalidraw diagrams are native `.excalidraw` JSON files; standalone Mermaid diagrams are plain text `.mermaid` files (legacy `.mmd` files are also recognized). Notebooks and diagram files autosave.
 - Export: self-contained HTML (images and diagrams inlined), Markdown (saved beside the notebook, with Excalidraw SVGs written to `<notebook>_assets/`), or Print / Save as PDF.
 - Deleting moves items to a hidden `.jotter-trash/` folder in the served directory.

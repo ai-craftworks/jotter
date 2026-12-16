@@ -10,15 +10,19 @@ const VERSION = require('../package.json').version;
 
 const EXT = '.jot';
 const DEXT = '.excalidraw';
+const MEXT = '.mermaid';
+const MEXT_ALT = '.mmd';
 const PUBLIC = path.join(__dirname, '..', 'public');
 const STATIC = new Set(['render.js', 'themes.js', 'app.js', 'style.css', 'doc.css', 'mermaid.min.js']);
 const LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
+const isMermaidFile = (f) => f.endsWith(MEXT) || f.endsWith(MEXT_ALT);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.jot': 'application/json; charset=utf-8',
   '.excalidraw': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/plain; charset=utf-8',
+  '.mermaid': 'text/plain; charset=utf-8', '.mmd': 'text/plain; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
   '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.bmp': 'image/bmp',
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.ogv': 'video/ogg', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska',
@@ -176,6 +180,16 @@ function createHandler(opts) {
     });
   }
 
+  const blankMermaid = () => 'graph TD\n  A[Idea] --> B[Plan]\n  B --> C[Ship]\n';
+
+  async function readMermaid(p) {
+    if (!isMermaidFile(p)) throw new HttpError(400, 'Not a Mermaid diagram (.mermaid)');
+    let txt;
+    try { txt = await fsp.readFile(p, 'utf8'); } catch (e) { throw new HttpError(404, 'Diagram not found'); }
+    if (txt.charCodeAt(0) === 0xfeff) txt = txt.slice(1);
+    return txt;
+  }
+
   function inlineAsset(baseDir, u) {
     if (!u || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(u)) return u;
     let rel;
@@ -235,7 +249,7 @@ function createHandler(opts) {
           if (name.endsWith('_assets') && set.has(name.slice(0, -7) + EXT)) continue;
           const s = await fsp.stat(path.join(dir, name)).catch(() => null);
           if (!s) continue;
-          items.push({ name, type: s.isDirectory() ? 'dir' : 'file', kind: name.endsWith(EXT) ? 'notebook' : name.endsWith(DEXT) ? 'diagram' : 'file', size: s.size, mtime: s.mtimeMs });
+          items.push({ name, type: s.isDirectory() ? 'dir' : 'file', kind: name.endsWith(EXT) ? 'notebook' : name.endsWith(DEXT) ? 'diagram' : isMermaidFile(name) ? 'mermaid' : 'file', size: s.size, mtime: s.mtimeMs });
         }
         return json(res, 200, { path: relOf(dir), items });
       }
@@ -254,6 +268,12 @@ function createHandler(opts) {
           await fsp.writeFile(target, JSON.stringify(blankDiagram(), null, 1));
           return json(res, 200, { path: relOf(target) });
         }
+        if (b.type === 'mermaid') {
+          const stem = (cleanName(b.name) || 'Untitled diagram').replace(/\.(?:mermaid|mmd)$/i, '');
+          const target = await uniquePath(dir, stem, MEXT);
+          await fsp.writeFile(target, blankMermaid());
+          return json(res, 200, { path: relOf(target) });
+        }
         const stem = (cleanName(b.name) || 'Untitled').replace(/\.jot$/i, '');
         const target = await uniquePath(dir, stem, EXT);
         await fsp.writeFile(target, JSON.stringify(blankNotebook(path.basename(target, EXT)), null, 1));
@@ -268,6 +288,7 @@ function createHandler(opts) {
         let to = path.join(path.dirname(from), name);
         if (from.endsWith(EXT) && !to.endsWith(EXT)) to += EXT;
         if (from.endsWith(DEXT) && !to.endsWith(DEXT)) to += DEXT;
+        if (isMermaidFile(from) && !isMermaidFile(to)) to += path.extname(from);
         abs(relOf(to));
         if (to !== from && (await exists(to))) throw new HttpError(409, 'Something with that name already exists.');
         await fsp.rename(from, to);
@@ -347,6 +368,31 @@ function createHandler(opts) {
         out.appState = body.appState && typeof body.appState === 'object' && !Array.isArray(body.appState) ? body.appState : {};
         const tmp = p + '.tmp-' + process.pid;
         await fsp.writeFile(tmp, JSON.stringify(out, null, 1));
+        await fsp.rename(tmp, p);
+        const st2 = await fsp.stat(p);
+        return json(res, 200, { mtime: st2.mtimeMs });
+      }
+
+      case 'GET /api/mermaid': {
+        const p = abs(q('path'));
+        const source = await readMermaid(p);
+        const st = await fsp.stat(p).catch(() => null);
+        return json(res, 200, { source, mtime: st ? st.mtimeMs : 0 });
+      }
+
+      case 'PUT /api/mermaid': {
+        const p = abs(q('path'));
+        if (!isMermaidFile(p)) throw new HttpError(400, 'Not a Mermaid diagram (.mermaid)');
+        const base = parseFloat(q('base'));
+        const st = await fsp.stat(p).catch(() => null);
+        if (!st || !st.isFile()) throw new HttpError(404, 'Diagram not found');
+        if (base && st.mtimeMs > base + 5) return json(res, 409, { error: 'This diagram was changed on disk after you opened it.', mtime: st.mtimeMs });
+        const body = await readJson(req);
+        if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.source !== 'string') {
+          throw new HttpError(422, 'This is not a Mermaid diagram.');
+        }
+        const tmp = p + '.tmp-' + process.pid;
+        await fsp.writeFile(tmp, body.source);
         await fsp.rename(tmp, p);
         const st2 = await fsp.stat(p);
         return json(res, 200, { mtime: st2.mtimeMs });
@@ -458,7 +504,7 @@ function createHandler(opts) {
         return send(res, 200, await fsp.readFile(file), { 'Content-Type': mimeOf(name), 'Cache-Control': 'no-cache', ETag: etag });
       }
       if (p === '/') { res.writeHead(302, { Location: '/tree/' }); return res.end(); }
-      if (p === '/tree' || p.startsWith('/tree/') || p.startsWith('/edit/') || p.startsWith('/diagram/')) {
+      if (p === '/tree' || p.startsWith('/tree/') || p.startsWith('/edit/') || p.startsWith('/diagram/') || p.startsWith('/mermaid/')) {
         return send(res, 200, indexHtml, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
       }
       throw new HttpError(404, 'Not found');

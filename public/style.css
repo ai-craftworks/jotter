@@ -223,6 +223,68 @@ table.grid input:focus { outline: 2px solid var(--edit); outline-offset: -2px; }
 .mmd-bar .btn .ico { width: 13px; height: 13px; }
 .mmd-editor .ta { min-height: 180px; resize: vertical; }
 
+/* ---- standalone mermaid page ---- */
+.mmd-app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.mmd-app .topbar { flex-wrap: wrap; row-gap: 6px; padding: 6px 16px; }
+.mmd-app .nbname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mmd-app .save-state { white-space: nowrap; }
+.mmd-app .topbar .btn { white-space: nowrap; }
+.mmd-codebtn.on { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); background: var(--brand-soft); color: var(--brand-ink); }
+.mmd-page { position: relative; flex: 1; min-height: 0; display: flex; }
+.mmd-panel {
+  width: min(380px, 42vw); flex: none; min-height: 0; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; background: color-mix(in srgb, var(--paper) 88%, transparent);
+  border-right: 1px solid var(--line);
+}
+.mmd-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 650; font-size: 13px; color: var(--fg); }
+.mmd-panel-title { display: inline-flex; align-items: center; gap: 7px; }
+.mmd-panel-title .ico { color: var(--brand); }
+.mmd-panel .mmd-code { flex: 1; min-height: 0; resize: none; overflow: auto; }
+.mmd-panel-msg {
+  min-height: 18px; max-height: 96px; overflow: auto; color: var(--muted); font-size: 12px; line-height: 1.45;
+  overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.mmd-panel-msg.error { color: var(--danger); font: 11.5px/1.45 var(--mono); }
+.mmd-panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mmd-panel-foot .mmd-hint { color: var(--muted); font-size: 11.5px; }
+.mmd-panel-foot .btn { padding: 6px 12px; font-size: 13px; }
+.mmd-canvas {
+  position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; cursor: grab; touch-action: none;
+  background-color: var(--bg);
+  background-image: radial-gradient(color-mix(in srgb, var(--muted) 28%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.mmd-canvas:focus-visible { outline-offset: -3px; }
+.mmd-canvas.panning { cursor: grabbing; }
+.mmd-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; pointer-events: none; user-select: none; }
+.mmd-stage svg { display: block; }
+.mmd-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
+  color: var(--muted); font-style: italic; text-align: center; pointer-events: none;
+}
+.mmd-canvas-error {
+  position: absolute; left: 50%; bottom: 42px; transform: translateX(-50%);
+  max-width: min(720px, calc(100% - 32px)); max-height: 150px; overflow: auto; padding: 8px 12px;
+  border: 1px solid var(--danger); border-radius: 8px; background: var(--danger-bg); color: var(--danger);
+  font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--shadow); z-index: 2;
+}
+.mmd-viewtools {
+  position: absolute; top: 12px; right: 12px; z-index: 3; display: flex; align-items: center; gap: 2px;
+  padding: 3px; background: color-mix(in srgb, var(--paper) 94%, var(--bg)); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: var(--shadow);
+}
+.mmd-viewtools button { min-width: 28px; height: 28px; padding: 0 7px; border: 0; border-radius: 7px; background: none; color: var(--fg); font-size: 15px; }
+.mmd-viewtools button:hover { background: var(--hover); }
+.mmd-viewtools .mmd-zoom-pct { min-width: 52px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mmd-viewtools .mmd-fit-btn { font-size: 12px; }
+.mmd-canvas-hint { position: absolute; left: 14px; bottom: 12px; color: var(--muted); font-size: 11.5px; opacity: .75; pointer-events: none; }
+@media (max-width: 860px) {
+  .mmd-panel {
+    position: absolute; top: 0; bottom: 0; left: 0; z-index: 10; width: min(420px, calc(100vw - 24px));
+    background: var(--paper); box-shadow: 12px 0 36px rgba(0, 0, 0, .25);
+  }
+}
+
 /* ---- excalidraw editor ---- */
 .excalidraw-overlay { padding: 14px; align-items: stretch; }
 .excalidraw-shell { width: min(1440px, 100%); height: 100%; display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 24px 70px rgba(10,16,22,.35); }
